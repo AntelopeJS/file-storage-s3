@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@antelopejs/interface-core':
-        specifier: '>=0.5.1 <0.6.0'
-        version: 0.5.1
+        specifier: ~0.5.1
+        version: 0.5.4
       '@antelopejs/interface-file-storage':
-        specifier: '>=0.1.8 <0.2.0'
-        version: 0.1.8(@antelopejs/interface-core@0.5.1)
+        specifier: ~0.1.8
+        version: 0.1.8(@antelopejs/interface-core@0.5.4)
       '@aws-sdk/client-s3':
         specifier: ^3.1016.0
         version: 3.1177.0
@@ -25,7 +25,7 @@ importers:
         specifier: ~1.25.0
         version: 1.25.2(mocha@12.0.3)
       '@antelopejs/tooling-configs':
-        specifier: ^0.10.15
+        specifier: ~0.10.15
         version: 0.10.19(eslint-plugin-perfectionist@5.14.0(eslint@10.10.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.48.0)(oxfmt@0.80.0)(oxlint@1.95.0(oxlint-tsgolint@7.0.2008))
       '@smithy/util-stream':
         specifier: ^4.5.20
@@ -78,9 +78,6 @@ packages:
     peerDependenciesMeta:
       mocha:
         optional: true
-
-  '@antelopejs/interface-core@0.5.1':
-    resolution: {integrity: sha512-ON/7TYA1yyT8UznzKi6vnwyjRU3byNE0OcFXBmf8dE/dqp8hKjeWHVyA2EUPOngmEimCLw4idZqOS5DJqMJx3g==}
 
   '@antelopejs/interface-core@0.5.4':
     resolution: {integrity: sha512-5IzF8eGvXugI5KNHj2q+ux3J5AE09Sagul4Sl1k2FFRlfm7WSRE1uzmjL8CT2cqJvWExqW6SGX17InOddI/t/g==}
@@ -2460,17 +2457,13 @@ snapshots:
     optionalDependencies:
       mocha: 12.0.3
 
-  '@antelopejs/interface-core@0.5.1':
-    dependencies:
-      reflect-metadata: 0.2.2
-
   '@antelopejs/interface-core@0.5.4':
     dependencies:
       reflect-metadata: 0.2.2
 
-  '@antelopejs/interface-file-storage@0.1.8(@antelopejs/interface-core@0.5.1)':
+  '@antelopejs/interface-file-storage@0.1.8(@antelopejs/interface-core@0.5.4)':
     dependencies:
-      '@antelopejs/interface-core': 0.5.1
+      '@antelopejs/interface-core': 0.5.4
 
   '@antelopejs/tooling-configs@0.10.19(eslint-plugin-perfectionist@5.14.0(eslint@10.10.0(jiti@2.7.0))(typescript@5.9.3))(knip@6.48.0)(oxfmt@0.80.0)(oxlint@1.95.0(oxlint-tsgolint@7.0.2008))':
     dependencies:
