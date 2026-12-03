@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.1.14
+
+[compare changes](https://github.com/AntelopeJS/file-storage-s3/compare/v0.1.13...v0.1.14)
+
+### 📦 Build
+
+- **ci:** Adopt tooling-configs 0.10.12 and run its sync ([#86](https://github.com/AntelopeJS/file-storage-s3/pull/86))
+- **deps:** Move tooling-configs to 0.10.14 and run its sync ([#89](https://github.com/AntelopeJS/file-storage-s3/pull/89))
+- **deps:** Move tooling-configs to 0.10.15 and run its sync ([#90](https://github.com/AntelopeJS/file-storage-s3/pull/90))
+
+### 🏡 Chore
+
+- **deps:** Update antelopejs tooling configs ([#78](https://github.com/AntelopeJS/file-storage-s3/pull/78))
+- **deps:** Update dependency oxlint-tsgolint to v7.0.2008 ([#79](https://github.com/AntelopeJS/file-storage-s3/pull/79))
+- **deps:** Update dependency rimraf to v6.1.4 ([#80](https://github.com/AntelopeJS/file-storage-s3/pull/80))
+- Adopt tooling-configs 0.10.7 and pnpm 10.34.9 release age ([#81](https://github.com/AntelopeJS/file-storage-s3/pull/81))
+- **deps:** Update antelopejs tooling configs ([#82](https://github.com/AntelopeJS/file-storage-s3/pull/82))
+- **deps:** Update aws-sdk-js-v3 monorepo to v3.1176.0 ([#83](https://github.com/AntelopeJS/file-storage-s3/pull/83))
+- **deps:** Update dependency @antelopejs/core to ~1.24.0 ([#85](https://github.com/AntelopeJS/file-storage-s3/pull/85))
+- **deps:** Update non-major dependencies ([#87](https://github.com/AntelopeJS/file-storage-s3/pull/87))
+- **deps:** Update dependency release-it to v21 ([#88](https://github.com/AntelopeJS/file-storage-s3/pull/88))
+- **deps:** Update dependency @antelopejs/core to v1.24.12 ([#91](https://github.com/AntelopeJS/file-storage-s3/pull/91))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.16 ([#92](https://github.com/AntelopeJS/file-storage-s3/pull/92))
+- **deps:** Update dependency @antelopejs/core to ~1.25.0 ([#94](https://github.com/AntelopeJS/file-storage-s3/pull/94))
+- **deps:** Update dependency @antelopejs/core to v1.25.2 ([#95](https://github.com/AntelopeJS/file-storage-s3/pull/95))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.19 ([#93](https://github.com/AntelopeJS/file-storage-s3/pull/93))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.1.13
 
 [compare changes](https://github.com/AntelopeJS/file-storage-s3/compare/v0.1.12...v0.1.13)
