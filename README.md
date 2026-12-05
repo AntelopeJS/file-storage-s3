@@ -141,7 +141,7 @@ The client sends the file with `PUT upload.uploadUrl` and every header of `uploa
 | Package                              | Supported | Tested with |
 | ------------------------------------ | --------- | ----------- |
 | `@antelopejs/interface-core`         | `~0.5.1`  | `0.5.4`     |
-| `@antelopejs/interface-file-storage` | `~0.1.8`  | `0.1.8`     |
+| `@antelopejs/interface-file-storage` | `~0.1.8`  | `0.1.10`    |
 
 <!-- antelopejs-docs-compat:end -->
 
