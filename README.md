@@ -57,7 +57,7 @@ export default defineConfig({
           defaultUploadExpiration: 3600,
           defaultReadExpiration: 300,
           stagingExpirationDays: 1,
-          assumePrivateBuckets: false,
+          assumePrivateBuckets: true,
         },
         storages: {
           media: {
@@ -82,18 +82,20 @@ export default defineConfig({
 });
 ```
 
-| Key                              | Description                                                                                                                                                                                                |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `endpoint`, `region`             | S3 endpoint and region. R2 uses region `auto`.                                                                                                                                                             |
-| `accessKeyId`, `secretAccessKey` | Credentials of the S3 client.                                                                                                                                                                              |
-| `bucket`                         | Bucket that holds the files.                                                                                                                                                                               |
-| `attachmentPrivateBucket`        | Optional bucket for uploads that request `visibility: "private"`, kept apart from a public `bucket`. Without it, such an upload throws.                                                                    |
-| `publicUrl`                      | Optional public origin of `bucket`. A public file is read from `<publicUrl>/<resourceKey>`. Without `publicUrl`, it is read through a presigned URL.                                                       |
-| `defaultVisibility`              | Visibility of a file uploaded without one, `"public"` or `"private"`.                                                                                                                                      |
-| `defaultUploadExpiration`        | Lifetime of an upload URL, in seconds.                                                                                                                                                                     |
-| `defaultReadExpiration`          | Lifetime of a private read URL, in seconds, when the caller sets none.                                                                                                                                     |
-| `stagingExpirationDays`          | Optional. At startup, the module puts a lifecycle rule on `bucket` and `attachmentPrivateBucket` that expires staged files after this many days. Omit it when your infrastructure manages lifecycle rules. |
-| `assumePrivateBuckets`           | Optional, `false` by default. Relaxes the private bucket verification for providers that cannot pass it.                                                                                                   |
+In this example, `app-files` is public and holds only the files uploaded with `visibility: "public"`. Every other file of the default storage goes to `app-private-files`. R2 cannot report whether a bucket is public, so the example sets `assumePrivateBuckets`. Leave it out on AWS S3.
+
+| Key                              | Description                                                                                                                                                                                                                                                                                              |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `endpoint`, `region`             | S3 endpoint and region. R2 uses region `auto`.                                                                                                                                                                                                                                                           |
+| `accessKeyId`, `secretAccessKey` | Credentials of the S3 client.                                                                                                                                                                                                                                                                            |
+| `bucket`                         | Bucket that holds the public files, and the private ones when the storage has no `attachmentPrivateBucket`.                                                                                                                                                                                              |
+| `attachmentPrivateBucket`        | Optional bucket for private files, kept apart from a public `bucket`. It takes the uploads that request `visibility: "private"`, and those that set no visibility when `defaultVisibility` is `"private"`. Without it, a request for `"private"` throws, and a file private by default goes to `bucket`. |
+| `publicUrl`                      | Optional public origin of `bucket`. A public file is read from `<publicUrl>/<resourceKey>`. Without `publicUrl`, it is read through a presigned URL.                                                                                                                                                     |
+| `defaultVisibility`              | Visibility of a file uploaded without one, `"public"` or `"private"`. With `"private"`, set `attachmentPrivateBucket` or keep `bucket` private.                                                                                                                                                          |
+| `defaultUploadExpiration`        | Lifetime of an upload URL, in seconds.                                                                                                                                                                                                                                                                   |
+| `defaultReadExpiration`          | Lifetime of a private read URL, in seconds, when the caller sets none.                                                                                                                                                                                                                                   |
+| `stagingExpirationDays`          | Optional. At startup, the module puts a lifecycle rule on `bucket` and `attachmentPrivateBucket` that expires staged files after this many days. Omit it when your infrastructure manages lifecycle rules.                                                                                               |
+| `assumePrivateBuckets`           | Optional, `false` by default. Relaxes the private bucket verification for providers that cannot pass it.                                                                                                                                                                                                 |
 
 Every key except the optional ones is required. `default` holds the main storage. `storages` adds named storages with the same keys, and the `storage` argument of the interface functions selects one. The name `default` is reserved in `storages`, and the module refuses to start with it.
 
@@ -123,8 +125,9 @@ The client sends the file with `PUT upload.uploadUrl` and every header of `uploa
 
 ## Before deploying
 
-- Upload URLs sign an `If-None-Match: *` condition, so an upload never replaces an existing object. The provider must enforce conditional `PUT`, and the bucket CORS rules must allow the `if-none-match` header.
-- The module verifies that `attachmentPrivateBucket` blocks all public access before using it. MinIO and Hetzner Object Storage need `assumePrivateBuckets: true`.
+- Upload URLs sign an `If-None-Match: *` condition, so an upload never replaces an existing object. The provider must enforce conditional `PUT`, and the CORS rules of each bucket that clients upload to must allow the `if-none-match` header.
+- The module verifies that `attachmentPrivateBucket` blocks all public access before it stores a file that requests `visibility: "private"`. Cloudflare R2, MinIO, and Hetzner Object Storage need `assumePrivateBuckets: true`.
+- For files private by default, the module refuses a bucket that the server reports public. When the server cannot confirm that the bucket is private, the module logs a warning at startup and accepts the files.
 - S3 stores metadata keys in lowercase, so `GetFileMetadata` returns `tenantid` for an upload sent with `tenantId`. Two keys that differ only by case make the upload throw.
 
 [UPLOADS.md](UPLOADS.md) details these guarantees. It covers create-only uploads, promotion, privacy and expiry, private bucket verification, metadata keys, and CORS.

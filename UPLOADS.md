@@ -14,7 +14,7 @@ The first completed conditional PUT creates the object. A replay with identical 
 
 ## Coordinate storage privacy and expiry
 
-Omitting a visibility override preserves legacy storage selection and public behavior. Applications that need private temporary uploads must select a genuinely private named storage, or request `visibility: "private"` with `attachmentPrivateBucket` configured. Explicit private overrides use the reserved `__visibility__/private/` namespace and require all four bucket public-access-block flags, unless the storage sets `assumePrivateBuckets` (see [Private bucket verification](#private-bucket-verification)). Staging remains the outermost prefix. This adapter does not change bucket policies, ACLs, CORS, or lifecycle configuration.
+An upload without a visibility override follows `defaultVisibility`. With `"public"`, it goes to `bucket`. With `"private"`, see [Files private by default](#files-private-by-default). Applications that need private temporary uploads must select a genuinely private named storage, or request `visibility: "private"` with `attachmentPrivateBucket` configured. Explicit private overrides use the reserved `__visibility__/private/` namespace and require all four bucket public-access-block flags, unless the storage sets `assumePrivateBuckets` (see [Private bucket verification](#private-bucket-verification)). Staging remains the outermost prefix. This adapter does not change bucket policies, ACLs, CORS, or lifecycle configuration.
 
 Create-only protection lasts while the object exists. Deletion, lifecycle expiry, or promotion cleanup can allow an unexpired upload URL to recreate the source. Old URLs issued before this change can still overwrite their keys or supply reserved metadata until they expire. Drain old upload URLs before relying on the new guarantees. Unconditional writers with separate credentials bypass the condition.
 
@@ -32,11 +32,32 @@ Promotion transfers the object through the application server, increasing bandwi
 
 S3-compatible endpoints must enforce atomic conditional PUT and complete-object publication, with consistent HEAD/GET reads. CopyObject conditional behavior is not used for promotion. Emulator support is not proof that every compatible endpoint satisfies this contract.
 
+## Files private by default
+
+With `defaultVisibility: "private"`, an upload that sets no visibility goes to one of two buckets:
+
+- With an `attachmentPrivateBucket` other than `bucket`, it goes there, and its key starts with `__visibility__/private/`, after the staging prefix if there is one.
+- Otherwise, it goes to `bucket`, under a key without a visibility prefix.
+
+A key without a visibility prefix always belongs to `bucket`. When you add `attachmentPrivateBucket` later, the files already in `bucket` stay there, and the module still reads, promotes, moves, and deletes them. They are only as private as `bucket` is. Block public access on it, or upload these files again and delete the old ones. `MoveFile` throws when the source and the destination belong to different buckets.
+
+The module checks the bucket of these files once per process, at startup, without delaying the startup:
+
+| What the server answers                                                                                                    | What the module does                                      |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `GetPublicAccessBlock` reports the four flags                                                                              | Accepts the files.                                        |
+| `GetBucketAcl` returns a grant to `AllUsers` or `AuthenticatedUsers`, or `GetBucketPolicyStatus` reports the bucket public | Logs a warning, and refuses uploads without a visibility. |
+| Anything else, such as `501 NotImplemented`, `AccessDenied`, or nothing within 5 seconds                                   | Logs a warning, and accepts the files.                    |
+
+The calls need the permissions `s3:GetBucketPublicAccessBlock`, `s3:GetBucketAcl`, and `s3:GetBucketPolicyStatus`. Without them, uploads still work and the warning stays. AWS S3 reports a bucket public even when its policy opens a single prefix. Keep public and private files in two buckets then.
+
+Cloudflare R2 implements [none of these calls](https://developers.cloudflare.com/r2/api/s3/api/), and MinIO does not report an anonymous read policy. There, the warning is all the module can do: check yourself that the bucket has no public domain, policy, or anonymous access. With `assumePrivateBuckets: true`, the module skips `GetPublicAccessBlock` and logs the warning of that option instead.
+
 ## Private bucket verification
 
-Before its first use, the module verifies that `attachmentPrivateBucket` blocks all public access: `GetPublicAccessBlock` must report the four flags `BlockPublicAcls`, `IgnorePublicAcls`, `BlockPublicPolicy`, and `RestrictPublicBuckets` as enabled. Otherwise, every explicit private upload and read fails.
+Before it first stores a file that requests `visibility: "private"`, the module verifies that `attachmentPrivateBucket` blocks all public access: `GetPublicAccessBlock` must report the four flags `BlockPublicAcls`, `IgnorePublicAcls`, `BlockPublicPolicy`, and `RestrictPublicBuckets` as enabled. Otherwise, every explicit private upload fails. Reads of private files fail too, except in a storage with `defaultVisibility: "private"`, where they fail only when the server reports the bucket public.
 
-Some S3-compatible providers cannot satisfy this verification. MinIO does not implement `GetPublicAccessBlock` and answers `501 NotImplemented`. Other providers implement it but reject authenticated writes when it is enabled: on Hetzner Object Storage, `BlockPublicAcls` or `BlockPublicPolicy` makes every authenticated `PutObject` (presigned uploads included) fail with `403`, and `RestrictPublicBuckets` turns the `412` of a create-only conditional upload into a `403`. For those providers, set `assumePrivateBuckets: true` on the storage:
+Some S3-compatible providers cannot satisfy this verification. Cloudflare R2 and MinIO do not implement `GetPublicAccessBlock`. MinIO answers `501 NotImplemented`. Other providers implement it but reject authenticated writes when it is enabled: on Hetzner Object Storage, `BlockPublicAcls` or `BlockPublicPolicy` makes every authenticated `PutObject` (presigned uploads included) fail with `403`, and `RestrictPublicBuckets` turns the `412` of a create-only conditional upload into a `403`. For those providers, set `assumePrivateBuckets: true` on the storage:
 
 ```ts
 default: {
@@ -61,13 +82,13 @@ S3 stores user metadata as `x-amz-meta-*` headers, whose names are case-insensit
 
 ## Browser CORS requirements
 
-Before rolling out the new header, operators must ensure bucket CORS allows the application origin, the PUT method, and the `if-none-match` header together with `content-type`, metadata headers, and any SDK-required checksum headers. Otherwise the browser can reject the preflight before sending the PUT. JavaScript supplies `If-None-Match` from the response headers; the browser controls `Content-Length`. Expose `ETag` only if the application reads it; it is not a generation or ownership proof. CORS does not replace authorization.
+Before rolling out the new header, operators must ensure that the CORS rules of each bucket that clients upload to allow the application origin, the PUT method, and the `if-none-match` header together with `content-type`, metadata headers, and any SDK-required checksum headers. Otherwise the browser can reject the preflight before sending the PUT. JavaScript supplies `If-None-Match` from the response headers; the browser controls `Content-Length`. Expose `ETag` only if the application reads it; it is not a generation or ownership proof. CORS does not replace authorization.
 
 See AWS documentation for [conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) and [CORS evaluation](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html). S3-compatible services must support and enforce conditional PUT; there is no fallback to an unconditional write.
 
 ## Verification
 
-The Antelope runner discovers the provider-neutral conformance suite from the implemented interface's `dist/tests` directory. Those tests use the public interface and real HTTP uploads and reads against Moto, including explicit public and private visibility, metadata preservation, promotion replay, conflicts, cleanup, and validation. Provider-local tests retain S3 command, routing, lifecycle, and independent SigV4 HMAC assertions. The runner also executes all 16 HTTP/fault tests in `dist/test/uploads-http.js` in an isolated process, keeping their module lifecycle and SDK fault injection separate from the shared suite.
+The Antelope runner discovers the provider-neutral conformance suite from the implemented interface's `dist/tests` directory. Those tests use the public interface and real HTTP uploads and reads against Moto, including explicit public and private visibility, metadata preservation, promotion replay, conflicts, cleanup, and validation. Provider-local tests retain S3 command, routing, lifecycle, and independent SigV4 HMAC assertions. The runner also executes the HTTP tests in `dist/test/uploads-http.js` and `dist/test/default-visibility-http.js` in isolated processes, keeping their module lifecycle and SDK fault injection separate from the shared suite.
 
 Start disposable Moto 5.2.3 before running the tests. CI supplies a pinned Moto service; locally, run the server in another terminal. `S3_UPLOAD_TEST_ENDPOINT` defaults to `http://127.0.0.1:5005` and must be a loopback endpoint. The root test fixture creates a public-read bucket and a separate bucket with all public-access-block flags enabled.
 

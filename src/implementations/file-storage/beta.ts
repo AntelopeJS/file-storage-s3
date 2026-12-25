@@ -31,7 +31,10 @@ import {
 } from "@antelopejs/interface-file-storage";
 
 import { normalizeMetadataKeys } from "./metadata";
-import { assertPrivateBucket } from "./private-bucket";
+import {
+  assertDefaultPrivateBucket,
+  assertPrivateBucket,
+} from "./private-bucket";
 import { promote, uploadMetadata } from "./promotion";
 import { getS3Client, getStorageConfig, type StorageConfig } from "../../index";
 
@@ -45,13 +48,34 @@ const PublicKeyPrefix = `${VisibilityKeyPrefix}public/`;
 const MillisecondsPerSecond = 1000;
 const CreateOnlyCondition = "*";
 
-function generateResourceKey(request: UploadRequest): string {
+/**
+ * The visibility a new key names. A file private by default gets a name only
+ * when it goes to another bucket than `bucket`, so a stored key without one
+ * always belongs to `bucket`.
+ */
+function visibilityInKey(
+  request: UploadRequest,
+  config: StorageConfig,
+): Visibility | undefined {
+  if (request.visibility) return request.visibility;
+  const { bucket, attachmentPrivateBucket = bucket } = config;
+  return config.defaultVisibility === "private" &&
+    attachmentPrivateBucket !== bucket
+    ? "private"
+    : undefined;
+}
+
+function generateResourceKey(
+  request: UploadRequest,
+  config: StorageConfig,
+): string {
   const fileExtension = extname(request.filename);
   const resourceId = randomUUID();
   const pathPrefix = normalizePathPrefix(request.path);
   const generatedKey = `${pathPrefix}${resourceId}${fileExtension}`;
-  const baseKey = request.visibility
-    ? `${VisibilityKeyPrefix}${request.visibility}/${generatedKey}`
+  const visibility = visibilityInKey(request, config);
+  const baseKey = visibility
+    ? `${VisibilityKeyPrefix}${visibility}/${generatedKey}`
     : generatedKey;
   return request.staging ? toStagedKey(baseKey) : baseKey;
 }
@@ -72,24 +96,46 @@ function visibilityForKey(
   return config.defaultVisibility;
 }
 
-async function bucketForKey(
-  resourceKey: string,
-  config: StorageConfig,
-  client: S3Client,
-): Promise<string> {
-  if (visibilityForKey(resourceKey, config) !== "private") return config.bucket;
+function locateBucket(resourceKey: string, config: StorageConfig): string {
   if (!keyWithoutStaging(resourceKey).startsWith(PrivateKeyPrefix))
     return config.bucket;
   if (!config.attachmentPrivateBucket)
     throw new Error(
       "attachmentPrivateBucket is required for private overrides",
     );
-  await assertPrivateBucket(
-    client,
-    config.attachmentPrivateBucket,
-    config.assumePrivateBuckets === true,
-  );
   return config.attachmentPrivateBucket;
+}
+
+async function bucketForKey(
+  resourceKey: string,
+  config: StorageConfig,
+  client: S3Client,
+): Promise<string> {
+  const bucket = locateBucket(resourceKey, config);
+  if (keyWithoutStaging(resourceKey).startsWith(PrivateKeyPrefix)) {
+    const verify =
+      config.defaultVisibility === "private"
+        ? assertDefaultPrivateBucket
+        : assertPrivateBucket;
+    await verify(client, bucket, config.assumePrivateBuckets === true);
+  }
+  return bucket;
+}
+
+async function bucketForUpload(
+  request: UploadRequest,
+  resourceKey: string,
+  config: StorageConfig,
+  client: S3Client,
+): Promise<string> {
+  const bucket = locateBucket(resourceKey, config);
+  if ((request.visibility ?? config.defaultVisibility) === "private") {
+    const verify = request.visibility
+      ? assertPrivateBucket
+      : assertDefaultPrivateBucket;
+    await verify(client, bucket, config.assumePrivateBuckets === true);
+  }
+  return bucket;
 }
 
 function normalizePathPrefix(path?: string): string {
@@ -284,9 +330,9 @@ export namespace internal {
 
     const client = getS3Client(storage);
     const config = getStorageConfig(storage);
-    const resourceKey = generateResourceKey(request);
+    const resourceKey = generateResourceKey(request, config);
     const metadata = buildMetadata(request);
-    const bucket = await bucketForKey(resourceKey, config, client);
+    const bucket = await bucketForUpload(request, resourceKey, config, client);
 
     const command = new PutObjectCommand({
       Bucket: bucket,
@@ -325,8 +371,8 @@ export namespace internal {
       );
     const client = getS3Client(storage);
     const config = getStorageConfig(storage);
-    const resourceKey = generateResourceKey(request);
-    const bucket = await bucketForKey(resourceKey, config, client);
+    const resourceKey = generateResourceKey(request, config);
+    const bucket = await bucketForUpload(request, resourceKey, config, client);
     try {
       await client.send(
         new PutObjectCommand({

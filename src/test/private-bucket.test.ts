@@ -10,7 +10,10 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 
-import { assertPrivateBucket } from "../implementations/file-storage/private-bucket";
+import {
+  assertDefaultPrivateBucket,
+  assertPrivateBucket,
+} from "../implementations/file-storage/private-bucket";
 
 const Bucket = "private-bucket";
 const NotImplementedStatus = 501;
@@ -235,6 +238,46 @@ function assumedAclSuite(): void {
   });
 }
 
+function defaultPrivacySuite(): void {
+  it("refuses a bucket reported public until the operator closes it", async () => {
+    const policyStatus = { IsPublic: true };
+    const provider = createMockProvider({
+      publicAccessBlock: rejectWith(
+        "NoSuchPublicAccessBlockConfiguration",
+        NotFoundStatus,
+      ),
+      policyStatus: resolveWith({ PolicyStatus: policyStatus }),
+    });
+
+    await assert.rejects(
+      assertDefaultPrivateBucket(provider.client, Bucket, false),
+      { message: /'private-bucket' allows public access/ },
+    );
+    policyStatus.IsPublic = false;
+    await assertDefaultPrivateBucket(provider.client, Bucket, false);
+  });
+
+  for (const [reason, status] of [
+    ["NotImplemented", NotImplementedStatus],
+    ["AccessDenied", ForbiddenStatus],
+  ] as const)
+    it(`accepts a bucket when every check answers ${reason}, for default files only`, async () => {
+      const provider = createMockProvider({
+        publicAccessBlock: rejectWith(reason, status),
+        acl: rejectWith(reason, status),
+        policyStatus: rejectWith(reason, status),
+      });
+
+      await assertDefaultPrivateBucket(provider.client, Bucket, false);
+      await assert.rejects(
+        assertPrivateBucket(provider.client, Bucket, false),
+        {
+          name: reason,
+        },
+      );
+    });
+}
+
 function assumedPolicyStatusSuite(): void {
   it("rejects a bucket whose policy status is reported public", async () => {
     const provider = createMockProvider({
@@ -285,6 +328,9 @@ function assumedPolicyStatusSuite(): void {
 describe("private bucket verification", () => {
   describe("strict mode (default)", () => {
     strictModeSuite();
+  });
+  describe("files private by default", () => {
+    defaultPrivacySuite();
   });
   describe("assumed private buckets", () => {
     assumedAclSuite();

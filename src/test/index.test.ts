@@ -36,6 +36,7 @@ const UploadPath = "/uploads/";
 const PublicStorage = "public-assets";
 const DefaultBucket = PublicBucket;
 const PreconditionFailedStatus = 412;
+const StagedPrivateKey = /^__staging__\/__visibility__\/private\/uploads\//;
 
 interface StoredFile {
   size: number;
@@ -88,7 +89,7 @@ describe("S3 commands and URL mapping", () => {
     });
 
     assert.ok(response.uploadUrl.includes("X-Amz-Signature="));
-    assert.ok(response.resourceKey.startsWith("uploads/"));
+    assert.match(response.resourceKey, /^__visibility__\/private\/uploads\//);
     assert.ok(response.resourceKey.endsWith(".png"));
     assert.equal(response.headers["Content-Type"], "image/png");
     assert.equal(response.headers["Content-Length"], "128");
@@ -138,7 +139,7 @@ describe("S3 commands and URL mapping", () => {
       staging: true,
     });
 
-    assert.ok(response.resourceKey.startsWith(`${STAGING_PREFIX}uploads/`));
+    assert.match(response.resourceKey, StagedPrivateKey);
     assert.ok(response.resourceKey.endsWith(".png"));
   });
 
