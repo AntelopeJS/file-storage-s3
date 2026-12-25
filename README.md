@@ -128,6 +128,7 @@ The client sends the file with `PUT upload.uploadUrl` and every header of `uploa
 - Upload URLs sign an `If-None-Match: *` condition, so an upload never replaces an existing object. The provider must enforce conditional `PUT`, and the CORS rules of each bucket that clients upload to must allow the `if-none-match` header.
 - The module verifies that `attachmentPrivateBucket` blocks all public access before it stores a file that requests `visibility: "private"`. Cloudflare R2, MinIO, and Hetzner Object Storage need `assumePrivateBuckets: true`.
 - For files private by default, the module refuses a bucket that the server reports public. When the server cannot confirm that the bucket is private, the module logs a warning at startup and accepts the files.
+- A file is served with the MIME type that its upload declared. Serve `publicUrl` from a domain of its own, outside the site of the application, and pass `allowedMimetypes` with only the types that you expect.
 - S3 stores metadata keys in lowercase, so `GetFileMetadata` returns `tenantid` for an upload sent with `tenantId`. Two keys that differ only by case make the upload throw.
 
 [UPLOADS.md](UPLOADS.md) details these guarantees. It covers create-only uploads, promotion, privacy and expiry, private bucket verification, metadata keys, and CORS.
