@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.1.15
+
+[compare changes](https://github.com/AntelopeJS/file-storage-s3/compare/v0.1.14...v0.1.15)
+
+### 🩹 Fixes
+
+- Store files private by default in the private bucket ([#112](https://github.com/AntelopeJS/file-storage-s3/pull/112))
+
+### 🏡 Chore
+
+- **deps:** Update antelopejs tooling configs ([#97](https://github.com/AntelopeJS/file-storage-s3/pull/97))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.10.22 ([#98](https://github.com/AntelopeJS/file-storage-s3/pull/98))
+- **deps:** Update antelopejs packages ([#96](https://github.com/AntelopeJS/file-storage-s3/pull/96))
+- **deps:** Update dependency @antelopejs/core to v1.25.4 ([#99](https://github.com/AntelopeJS/file-storage-s3/pull/99))
+- **deps:** Update dependency @antelopejs/tooling-configs to ~0.11.0 ([#100](https://github.com/AntelopeJS/file-storage-s3/pull/100))
+- **deps:** Update dependency @antelopejs/core to v1.25.5 ([#102](https://github.com/AntelopeJS/file-storage-s3/pull/102))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.7 ([#101](https://github.com/AntelopeJS/file-storage-s3/pull/101))
+- **deps:** Update dependency @antelopejs/core to ~1.26.0 ([#104](https://github.com/AntelopeJS/file-storage-s3/pull/104))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.8 ([#103](https://github.com/AntelopeJS/file-storage-s3/pull/103))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.9 ([#106](https://github.com/AntelopeJS/file-storage-s3/pull/106))
+- **deps:** Update antelopejs packages ([#105](https://github.com/AntelopeJS/file-storage-s3/pull/105))
+- **deps:** Update antelopejs packages ([#107](https://github.com/AntelopeJS/file-storage-s3/pull/107))
+- **deps:** Update dependency @types/node to ^22.20.8 ([#108](https://github.com/AntelopeJS/file-storage-s3/pull/108))
+- **deps:** Update pnpm to v10.34.10 ([#109](https://github.com/AntelopeJS/file-storage-s3/pull/109))
+- **deps:** Update dependency @antelopejs/tooling-configs to v0.11.13 ([#110](https://github.com/AntelopeJS/file-storage-s3/pull/110))
+- **deps:** Update antelopejs packages ([#111](https://github.com/AntelopeJS/file-storage-s3/pull/111))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.1.14
 
 [compare changes](https://github.com/AntelopeJS/file-storage-s3/compare/v0.1.13...v0.1.14)
