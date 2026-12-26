@@ -5,6 +5,7 @@ import {
   type Grant,
   type S3Client,
 } from "@aws-sdk/client-s3";
+import { Logging } from "@antelopejs/interface-core/logging";
 
 const NotImplementedStatusCode = 501;
 const NotImplementedErrorName = "NotImplemented";
@@ -13,9 +14,22 @@ const PublicGranteeUris = new Set([
   "http://acs.amazonaws.com/groups/global/AllUsers",
   "http://acs.amazonaws.com/groups/global/AuthenticatedUsers",
 ]);
+const DefaultCheckTimeout = 5000;
+const UnconfirmedPrivacyWarning =
+  "[file-storage-s3] Files private by default go to a bucket that could not be confirmed to block public access. Keep it private:";
 const validatedBuckets = new WeakMap<S3Client, Set<string>>();
+const defaultChecks = new WeakMap<S3Client, Map<string, Promise<void>>>();
 
 type BucketVerifier = (client: S3Client, bucket: string) => Promise<void>;
+type BucketQuestion = (
+  client: S3Client,
+  bucket: string,
+  options?: RequestOptions,
+) => Promise<boolean>;
+
+interface RequestOptions {
+  abortSignal: AbortSignal;
+}
 
 function isPropertyHolder(value: unknown): value is object {
   return (
@@ -78,30 +92,41 @@ function isPublicGrant(grant: Grant): boolean {
   return PublicGranteeUris.has(grant.Grantee?.URI ?? "");
 }
 
+async function blocksPublicAccess(
+  client: S3Client,
+  bucket: string,
+  options?: RequestOptions,
+): Promise<boolean> {
+  const response = await client.send(
+    new GetPublicAccessBlockCommand({ Bucket: bucket }),
+    options,
+  );
+  const block = response.PublicAccessBlockConfiguration;
+  return (
+    block?.BlockPublicAcls === true &&
+    block.IgnorePublicAcls === true &&
+    block.BlockPublicPolicy === true &&
+    block.RestrictPublicBuckets === true
+  );
+}
+
 async function verifyPublicAccessBlock(
   client: S3Client,
   bucket: string,
 ): Promise<void> {
-  const response = await client.send(
-    new GetPublicAccessBlockCommand({ Bucket: bucket }),
-  );
-  const block = response.PublicAccessBlockConfiguration;
-  if (
-    !block?.BlockPublicAcls ||
-    !block.IgnorePublicAcls ||
-    !block.BlockPublicPolicy ||
-    !block.RestrictPublicBuckets
-  )
+  if (!(await blocksPublicAccess(client, bucket)))
     throw new Error(`Bucket '${bucket}' must block all public access`);
 }
 
 async function hasPublicAclGrant(
   client: S3Client,
   bucket: string,
+  options?: RequestOptions,
 ): Promise<boolean> {
   try {
     const response = await client.send(
       new GetBucketAclCommand({ Bucket: bucket }),
+      options,
     );
     return (response.Grants ?? []).some(isPublicGrant);
   } catch (error: unknown) {
@@ -113,10 +138,12 @@ async function hasPublicAclGrant(
 async function isBucketReportedPublic(
   client: S3Client,
   bucket: string,
+  options?: RequestOptions,
 ): Promise<boolean> {
   try {
     const response = await client.send(
       new GetBucketPolicyStatusCommand({ Bucket: bucket }),
+      options,
     );
     return response.PolicyStatus?.IsPublic === true;
   } catch (error: unknown) {
@@ -166,4 +193,49 @@ export async function assertPrivateBucket(
     : verifyPublicAccessBlock;
   await verify(client, bucket);
   validated.add(bucket);
+}
+
+async function verifyDefaultPrivacy(
+  client: S3Client,
+  bucket: string,
+  isPrivacyAssumed: boolean,
+): Promise<void> {
+  const options = { abortSignal: AbortSignal.timeout(DefaultCheckTimeout) };
+  const isConfirmed = (question: BucketQuestion): Promise<boolean> =>
+    question(client, bucket, options).catch(() => false);
+  if (!isPrivacyAssumed && (await isConfirmed(blocksPublicAccess))) return;
+  if (
+    (await isConfirmed(hasPublicAclGrant)) ||
+    (await isConfirmed(isBucketReportedPublic))
+  )
+    throw new Error(
+      `Bucket '${bucket}' allows public access, so it cannot hold files that are private by default`,
+    );
+  if (!isPrivacyAssumed) Logging.Warn(UnconfirmedPrivacyWarning, bucket);
+}
+
+/**
+ * Refuses a bucket that its ACL or its policy status reports public, for the
+ * files that are private only because the storage says so. A bucket that the
+ * server cannot confirm gets one warning instead, because many S3-compatible
+ * servers and restricted credentials cannot answer. A refused bucket is
+ * checked again on the next call.
+ */
+export function assertDefaultPrivateBucket(
+  client: S3Client,
+  bucket: string,
+  isPrivacyAssumed: boolean,
+): Promise<void> {
+  const checks = defaultChecks.get(client) ?? new Map<string, Promise<void>>();
+  defaultChecks.set(client, checks);
+  const check =
+    checks.get(bucket) ??
+    verifyDefaultPrivacy(client, bucket, isPrivacyAssumed).catch(
+      (error: unknown) => {
+        checks.delete(bucket);
+        throw error;
+      },
+    );
+  checks.set(bucket, check);
+  return check;
 }

@@ -3,6 +3,7 @@ import { Logging } from "@antelopejs/interface-core/logging";
 import { ImplementInterface } from "@antelopejs/interface-core";
 import type { Visibility } from "@antelopejs/interface-file-storage";
 
+import { assertDefaultPrivateBucket } from "./implementations/file-storage/private-bucket";
 import { applyStagingLifecycleRule } from "./lifecycle";
 
 export interface StorageConfig {
@@ -23,9 +24,10 @@ export interface StorageConfig {
    */
   stagingExpirationDays?: number;
   /**
-   * Replaces the public access block verification of `attachmentPrivateBucket`
-   * for providers that do not implement it or that reject authenticated writes
-   * when it is enabled. The bucket is still refused when its ACL grants public
+   * Replaces the public access block verification of the bucket that holds
+   * private files, `attachmentPrivateBucket` or else `bucket`, for providers
+   * that do not implement it or that reject authenticated writes when it is
+   * enabled. The bucket is still refused when its ACL grants public
    * access or its policy status is reported public, but providers can
    * under-report both, so the operator stays responsible for keeping that
    * bucket private. Defaults to `false`.
@@ -159,12 +161,33 @@ async function setupStagingLifecycleForEntry(
 const AssumedPrivateBucketsWarning =
   "[file-storage-s3] Private bucket enforcement is operator-asserted (assumePrivateBuckets) for bucket";
 
+const RefusedDefaultBucketWarning =
+  "[file-storage-s3] Uploads that set no visibility are refused for bucket";
+
+function privateBucketOf(config: StorageConfig): string | undefined {
+  if (config.attachmentPrivateBucket) return config.attachmentPrivateBucket;
+  return config.defaultVisibility === "private" ? config.bucket : undefined;
+}
+
 function collectAssumedPrivateBuckets(config: ParsedConfig): string[] {
-  return collectStorageEntries(config).flatMap((entry) =>
-    entry.config.assumePrivateBuckets && entry.config.attachmentPrivateBucket
-      ? [entry.config.attachmentPrivateBucket]
-      : [],
-  );
+  return collectStorageEntries(config).flatMap(({ config: storageConfig }) => {
+    const bucket = privateBucketOf(storageConfig);
+    return storageConfig.assumePrivateBuckets && bucket ? [bucket] : [];
+  });
+}
+
+async function reportDefaultPrivateBucket(entry: StorageEntry): Promise<void> {
+  const bucket = privateBucketOf(entry.config);
+  if (entry.config.defaultVisibility !== "private" || !bucket) return;
+  try {
+    await assertDefaultPrivateBucket(
+      getS3Client(entry.storage),
+      bucket,
+      entry.config.assumePrivateBuckets === true,
+    );
+  } catch (error: unknown) {
+    Logging.Warn(RefusedDefaultBucketWarning, bucket, error);
+  }
 }
 
 function warnAssumedPrivateBuckets(config: ParsedConfig): void {
@@ -184,6 +207,9 @@ export async function construct(config: Config): Promise<void> {
     throw new Error("Named storage 'default' is reserved");
   moduleConfig = parsed;
   warnAssumedPrivateBuckets(parsed);
+  void Promise.all(
+    collectStorageEntries(parsed).map(reportDefaultPrivateBucket),
+  );
   await setupStagingLifecycles(parsed);
   const [fileStorageInterface, fileStorageImplementation] = await Promise.all([
     import("@antelopejs/interface-file-storage"),

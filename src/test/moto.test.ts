@@ -14,11 +14,15 @@ before(async function () {
 });
 
 describe("S3 HTTP fault and conditional-write coverage", () => {
-  it("passes the isolated provider-specific HTTP suite", async function () {
+  it("passes the isolated provider-specific HTTP suites", async function () {
     this.timeout(IntegrationTimeout);
     const run = execute(
       process.execPath,
-      ["--test", join(__dirname, "uploads-http.js")],
+      [
+        "--test",
+        join(__dirname, "uploads-http.js"),
+        join(__dirname, "default-visibility-http.js"),
+      ],
       {
         env: { ...process.env, S3_UPLOAD_TEST_ENDPOINT: MotoEndpoint },
         timeout: IntegrationTimeout,
