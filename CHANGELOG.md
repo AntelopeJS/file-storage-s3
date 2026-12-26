@@ -4,6 +4,16 @@
 
 [compare changes](https://github.com/AntelopeJS/file-storage-s3/compare/v0.1.14...v0.1.15)
 
+### ⚠️ Upgrade notes
+
+These changes concern a storage with `defaultVisibility: "private"`. A storage that is public by default does not change.
+
+- With an `attachmentPrivateBucket` other than `bucket`, an upload that sets no visibility now goes to `attachmentPrivateBucket`. The credentials need read, write, and delete access to it, and browser uploads need its CORS rules. Files already in `bucket` stay there and stay readable.
+- The key of such an upload now starts with `__visibility__/private/`, after `__staging__/` if there is one. Update any code that expects the key to start with the `path` of the request.
+- `MoveFile` throws when it would take such a file to a key without that prefix, because the two keys belong to different buckets.
+- Uploads that set no visibility are refused when the server reports their bucket public, through its ACL or its policy status. AWS S3 also reports a bucket public when its policy opens a single prefix. Set `attachmentPrivateBucket` to a private bucket.
+- A warning at startup says that the module could not confirm that the bucket is private. To remove it on AWS S3, enable the four public access block flags on the bucket and grant `s3:GetBucketPublicAccessBlock`. On other servers, check the bucket yourself.
+
 ### 🩹 Fixes
 
 - Store files private by default in the private bucket ([#112](https://github.com/AntelopeJS/file-storage-s3/pull/112))
