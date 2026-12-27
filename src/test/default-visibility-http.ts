@@ -6,7 +6,9 @@ import {
   CreateUploadUrl,
   DeleteFile,
   FileExists,
+  MoveFile,
   PromoteFile,
+  ReadFile,
   WriteFile,
 } from "@antelopejs/interface-file-storage";
 import { Logging } from "@antelopejs/interface-core/logging";
@@ -209,6 +211,39 @@ void test("a requested private file still needs a bucket that blocks all public 
     CreateUploadUrl(PrivateRequest),
     /attachmentPrivateBucket is required/,
   );
+});
+
+void test("a public file is readable at its URL whatever its key contains", async () => {
+  await configure({ bucket: publicBucket, defaultVisibility: "public" });
+  const { resourceKey } = await WriteFile(
+    { ...Request, filename: "report.v#1?", path: "50%/R&D #2" },
+    Buffer.from(Body),
+  );
+  const { url } = await CreateReadUrl(resourceKey);
+  assert.equal(await (await fetch(url)).text(), Body);
+});
+
+void test("a missing bucket is an error, not a missing file", async () => {
+  await configure({
+    bucket: `absent-${randomUUID()}`,
+    defaultVisibility: "public",
+  });
+  const missingBucket = { name: "NoSuchBucket" };
+  await assert.rejects(ReadFile("report.txt"), missingBucket);
+  await assert.rejects(MoveFile("report.txt", "moved.txt"), missingBucket);
+  await assert.rejects(PromoteFile("__staging__/report.txt"), missingBucket);
+});
+
+void test("a failed staging rule names the bucket it failed on", async () => {
+  const absent = `absent-${randomUUID()}`;
+  await configure({
+    bucket: publicBucket,
+    attachmentPrivateBucket: absent,
+    defaultVisibility: "public",
+    stagingExpirationDays: 1,
+  });
+  assert.equal(warningsAbout(absent), 1);
+  assert.equal(warningsAbout(publicBucket), 0);
 });
 
 void test("a storage public by default checks no bucket", async () => {

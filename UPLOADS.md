@@ -1,6 +1,6 @@
 # Create-only uploads and canonical promotion
 
-`CreateUploadUrl` allocates a UUID key and signs `If-None-Match: *` for every PUT, including staged uploads and explicitly selected public storage. Clients must send the returned `headers`, including `If-None-Match`. Removing or changing that signed condition invalidates the signature. The request and response interfaces are unchanged; no versioned bucket or seals API is required.
+`CreateUploadUrl` allocates a UUID key and signs `If-None-Match: *` for every PUT, including staged uploads and explicitly selected public storage. Clients must send the returned `headers`, including `If-None-Match`. Removing or changing that signed condition invalidates the signature. The request and response interfaces are unchanged; no versioned bucket or seals API is required. The URL carries no checksum, because the module does not know the body when it signs the URL.
 
 The first completed conditional PUT creates the object. A replay with identical or different bytes cannot overwrite an existing object and receives HTTP 412. Concurrent requests can also receive HTTP 409. For browser uploads this adapter only issues URLs: it does not upload, retry 409 responses, or remove conditions. Callers must preserve the condition on any retry. After a lost acknowledgement, a 412 response is not proof that the intended upload succeeded; reconcile through the application's authorized upload record.
 
@@ -10,11 +10,11 @@ The first completed conditional PUT creates the object. A replay with identical 
 
 ## Server-side reads
 
-`ReadFile` (`@antelopejs/interface-file-storage` >=0.1.6) opens the object with one `GetObjectCommand` from the server, in whichever bucket its visibility routes to, and returns the SDK's body stream with `ContentLength` and `ContentType`; nothing is buffered. A missing object throws `FileNotFoundError`. The server needs network access to the S3 endpoint; a presigned read URL is not involved.
+`ReadFile` (`@antelopejs/interface-file-storage` >=0.1.6) opens the object with one `GetObjectCommand` from the server, in whichever bucket its visibility routes to, and returns the SDK's body stream with `ContentLength` and `ContentType`; nothing is buffered. A missing object throws `FileNotFoundError`, and a missing bucket throws the `NoSuchBucket` error of the SDK. The server needs network access to the S3 endpoint; a presigned read URL is not involved.
 
 ## Coordinate storage privacy and expiry
 
-An upload without a visibility override follows `defaultVisibility`. With `"public"`, it goes to `bucket`. With `"private"`, see [Files private by default](#files-private-by-default). Applications that need private temporary uploads must select a genuinely private named storage, or request `visibility: "private"` with `attachmentPrivateBucket` configured. Explicit private overrides use the reserved `__visibility__/private/` namespace and require all four bucket public-access-block flags, unless the storage sets `assumePrivateBuckets` (see [Private bucket verification](#private-bucket-verification)). Staging remains the outermost prefix. This adapter does not change bucket policies, ACLs, CORS, or lifecycle configuration.
+An upload without a visibility override follows `defaultVisibility`. With `"public"`, it goes to `bucket`. With `"private"`, see [Files private by default](#files-private-by-default). Applications that need private temporary uploads must select a genuinely private named storage, or request `visibility: "private"` with `attachmentPrivateBucket` configured. Explicit private overrides use the reserved `__visibility__/private/` namespace and require all four bucket public-access-block flags, unless the storage sets `assumePrivateBuckets` (see [Private bucket verification](#private-bucket-verification)). Staging remains the outermost prefix. This adapter does not change bucket policies, ACLs, or CORS. It changes the lifecycle configuration only when `stagingExpirationDays` is set: at startup, it then adds or replaces the rule `antelopejs-staging-expiration` on `bucket` and `attachmentPrivateBucket`, and keeps the other rules.
 
 Create-only protection lasts while the object exists. Deletion, lifecycle expiry, or promotion cleanup can allow an unexpired upload URL to recreate the source. Old URLs issued before this change can still overwrite their keys or supply reserved metadata until they expire. Drain old upload URLs before relying on the new guarantees. Unconditional writers with separate credentials bypass the condition.
 
@@ -99,7 +99,7 @@ moto_server -H 127.0.0.1 -p 5005
 pnpm test
 ```
 
-The module requires published `@antelopejs/interface-file-storage >=0.1.4 <1.0.0`, which includes `internal.promoteFile`, `FileConflictError`, and the shared suite. The lockfile resolves version 0.1.4. Validation uses a clean registry-only installation with no packed preview or dependency overlay.
+The [compatibility table](README.md#compatibility) gives the supported range of `@antelopejs/interface-file-storage`, which includes the shared suite.
 
 The provider-specific HTTP suite creates randomly named buckets and exercises first-writer-wins, byte-changing replay, concurrent PUTs, storage routing, deletion/recreation, canonical promotion, lost acknowledgements, competing promotions, cleanup failure, interrupted source streams, foreign or incomplete finals, provenance transplantation, and late private orphans. SDK fault injection supplies failures and delays while object operations use real local HTTP. It can also run independently:
 
@@ -109,4 +109,4 @@ S3_UPLOAD_TEST_ENDPOINT=http://127.0.0.1:5005 \
   node --test dist/test/uploads-http.js
 ```
 
-Validation used Moto 5.2.3: 24 Antelope runner tests passed, including nine shared conformance cases and the subprocess running all 15 HTTP tests, with zero skipped. Moto is an emulator, not AWS/R2 conditional-write, IAM, signature-rejection, privacy-policy, or browser CORS conformance evidence. A separate Moto probe ignored a conditional CopyObject and overwrote its destination, so that operation is not used as conformance evidence. No AWS account, public CORS setting, or shared storage was modified. Browser CORS and real backend rejection remain deployment checks. Restart the disposable emulator to discard its test buckets.
+Moto is an emulator, not AWS/R2 conditional-write, IAM, signature-rejection, privacy-policy, or browser CORS conformance evidence. A separate Moto probe ignored a conditional CopyObject and overwrote its destination, so that operation is not used as conformance evidence. No AWS account, public CORS setting, or shared storage was modified. Browser CORS and real backend rejection remain deployment checks. Restart the disposable emulator to discard its test buckets.

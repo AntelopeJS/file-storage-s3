@@ -15,36 +15,17 @@ import {
   type S3Client,
 } from "@aws-sdk/client-s3";
 
+import { isNotFoundError } from "./errors";
+
 const OriginPrefix = "antelope-promotion-";
 const OriginHeader = `${OriginPrefix}origin`;
 const UnpromotedOrigin = "unpromoted";
-const NotFoundStatus = 404;
 
 export interface PromotionTarget {
   client: S3Client;
   bucket: string;
   sourceKey: string;
   destinationKey: string;
-}
-
-interface MissingObjectError {
-  $metadata: { httpStatusCode: typeof NotFoundStatus };
-}
-
-function isObject(value: unknown): value is object {
-  return (
-    (typeof value === "object" && value !== null) || typeof value === "function"
-  );
-}
-
-function isMissing(error: unknown): error is MissingObjectError {
-  if (!isObject(error) || !("$metadata" in error)) return false;
-  const metadata = error.$metadata;
-  return (
-    isObject(metadata) &&
-    "httpStatusCode" in metadata &&
-    metadata.httpStatusCode === NotFoundStatus
-  );
 }
 
 function userMetadata(
@@ -81,7 +62,7 @@ async function destination(
       }),
     );
   } catch (error) {
-    if (isMissing(error)) return undefined;
+    if (isNotFoundError(error)) return undefined;
     throw error;
   }
 }
@@ -171,7 +152,8 @@ export async function promote(target: PromotionTarget): Promise<void> {
       await streamPromotion(target);
     } catch (error) {
       if (!(await verifyDestination(target))) {
-        if (isMissing(error)) throw new FileNotFoundError(target.sourceKey);
+        if (isNotFoundError(error))
+          throw new FileNotFoundError(target.sourceKey);
         throw error;
       }
     }
