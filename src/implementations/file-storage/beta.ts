@@ -30,6 +30,7 @@ import {
   type WriteFileResponse,
 } from "@antelopejs/interface-file-storage";
 
+import { hasStatusCode, isNotFoundError } from "./errors";
 import { normalizeMetadataKeys } from "./metadata";
 import {
   assertDefaultPrivateBucket,
@@ -38,7 +39,6 @@ import {
 import { promote, uploadMetadata } from "./promotion";
 import { getS3Client, getStorageConfig, type StorageConfig } from "../../index";
 
-const NotFoundStatusCode = 404;
 const DefaultMimetype = "application/octet-stream";
 const PathTrimRegex = /^\/|\/$/g;
 const MetadataHeaderPrefix = "x-amz-meta-";
@@ -237,48 +237,6 @@ function isErrorLike(error: unknown): error is object {
     typeof error.$metadata === "object" &&
     error.$metadata !== null;
   return hasName || hasMetadata;
-}
-
-function isPropertyHolder(value: unknown): value is object {
-  return (
-    (typeof value === "object" && value !== null) || typeof value === "function"
-  );
-}
-
-interface NamedError<Name extends string> {
-  name: Name;
-}
-
-interface StatusCodeError<StatusCode extends number> {
-  $metadata: { httpStatusCode: StatusCode };
-}
-
-function hasName<Name extends string>(
-  error: unknown,
-  name: Name,
-): error is NamedError<Name> {
-  return isPropertyHolder(error) && "name" in error && error.name === name;
-}
-
-function hasStatusCode<StatusCode extends number>(
-  error: unknown,
-  statusCode: StatusCode,
-): error is StatusCodeError<StatusCode> {
-  if (!isPropertyHolder(error) || !("$metadata" in error)) return false;
-  const metadata = error.$metadata;
-  return (
-    isPropertyHolder(metadata) &&
-    "httpStatusCode" in metadata &&
-    metadata.httpStatusCode === statusCode
-  );
-}
-
-function isNotFoundError(
-  error: unknown,
-): error is
-  | NamedError<"NotFound">
-  | StatusCodeError<typeof NotFoundStatusCode> {
-  return hasName(error, "NotFound") || hasStatusCode(error, NotFoundStatusCode);
 }
 
 function mapHeadObjectToFileMetadata(
