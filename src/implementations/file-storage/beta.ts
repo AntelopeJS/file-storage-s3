@@ -47,6 +47,10 @@ const PrivateKeyPrefix = `${VisibilityKeyPrefix}private/`;
 const PublicKeyPrefix = `${VisibilityKeyPrefix}public/`;
 const MillisecondsPerSecond = 1000;
 const CreateOnlyCondition = "*";
+const BodyChecksumHeaders = [
+  "x-amz-checksum-crc32",
+  "x-amz-sdk-checksum-algorithm",
+];
 
 /**
  * The visibility a new key names. A file private by default gets a name only
@@ -207,9 +211,10 @@ function buildUploadHeaders(
 function buildUnhoistableHeaders(
   metadata: Record<string, string>,
 ): Set<string> {
-  return new Set(
-    Object.keys(metadata).map((key) => `${MetadataHeaderPrefix}${key}`),
-  );
+  return new Set([
+    ...Object.keys(metadata).map((key) => `${MetadataHeaderPrefix}${key}`),
+    ...BodyChecksumHeaders,
+  ]);
 }
 
 function buildPublicReadUrl(
@@ -347,6 +352,7 @@ export namespace internal {
     const uploadUrl = await getSignedUrl(client, command, {
       expiresIn,
       unhoistableHeaders: buildUnhoistableHeaders(metadata),
+      unsignableHeaders: new Set(BodyChecksumHeaders),
     });
 
     return {
