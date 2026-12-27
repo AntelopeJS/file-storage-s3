@@ -156,3 +156,17 @@ describe("unreadable metadata keys", () => {
     }
   });
 });
+
+describe("upload URL checksum", () => {
+  it("carries none, because the body is unknown when the URL is signed", async () => {
+    const { uploadUrl } = await CreateUploadUrl({
+      filename: "file.txt",
+      mimetype: "text/plain",
+      size: 3,
+    });
+    const checksums = [...new URL(uploadUrl).searchParams.keys()].filter(
+      (name) => name.toLowerCase().includes("checksum"),
+    );
+    assert.deepEqual(checksums, []);
+  });
+});

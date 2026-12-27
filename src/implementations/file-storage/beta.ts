@@ -30,6 +30,7 @@ import {
   type WriteFileResponse,
 } from "@antelopejs/interface-file-storage";
 
+import { hasStatusCode, isNotFoundError } from "./errors";
 import {
   decodeMetadataValues,
   encodeMetadataValues,
@@ -42,8 +43,8 @@ import {
 import { promote, uploadMetadata } from "./promotion";
 import { getS3Client, getStorageConfig, type StorageConfig } from "../../index";
 
-const NotFoundStatusCode = 404;
 const DefaultMimetype = "application/octet-stream";
+const KeySeparator = "/";
 const PathTrimRegex = /^\/|\/$/g;
 const MetadataHeaderPrefix = "x-amz-meta-";
 const VisibilityKeyPrefix = "__visibility__/";
@@ -51,6 +52,10 @@ const PrivateKeyPrefix = `${VisibilityKeyPrefix}private/`;
 const PublicKeyPrefix = `${VisibilityKeyPrefix}public/`;
 const MillisecondsPerSecond = 1000;
 const CreateOnlyCondition = "*";
+const BodyChecksumHeaders = [
+  "x-amz-checksum-crc32",
+  "x-amz-sdk-checksum-algorithm",
+];
 
 /**
  * The visibility a new key names. A file private by default gets a name only
@@ -213,9 +218,17 @@ function buildUploadHeaders(
 function buildUnhoistableHeaders(
   metadata: Record<string, string>,
 ): Set<string> {
-  return new Set(
-    Object.keys(metadata).map((key) => `${MetadataHeaderPrefix}${key}`),
-  );
+  return new Set([
+    ...Object.keys(metadata).map((key) => `${MetadataHeaderPrefix}${key}`),
+    ...BodyChecksumHeaders,
+  ]);
+}
+
+function encodeKey(resourceKey: string): string {
+  return resourceKey
+    .split(KeySeparator)
+    .map(encodeURIComponent)
+    .join(KeySeparator);
 }
 
 function buildPublicReadUrl(
@@ -225,7 +238,7 @@ function buildPublicReadUrl(
   if (visibilityForKey(resourceKey, config) !== "public") return undefined;
   const publicUrl = config.publicUrl;
   if (!publicUrl) return undefined;
-  return `${publicUrl.replace(/\/$/, "")}/${resourceKey}`;
+  return `${publicUrl.replace(/\/$/, "")}/${encodeKey(resourceKey)}`;
 }
 
 function isErrorLike(error: unknown): error is object {
@@ -238,48 +251,6 @@ function isErrorLike(error: unknown): error is object {
     typeof error.$metadata === "object" &&
     error.$metadata !== null;
   return hasName || hasMetadata;
-}
-
-function isPropertyHolder(value: unknown): value is object {
-  return (
-    (typeof value === "object" && value !== null) || typeof value === "function"
-  );
-}
-
-interface NamedError<Name extends string> {
-  name: Name;
-}
-
-interface StatusCodeError<StatusCode extends number> {
-  $metadata: { httpStatusCode: StatusCode };
-}
-
-function hasName<Name extends string>(
-  error: unknown,
-  name: Name,
-): error is NamedError<Name> {
-  return isPropertyHolder(error) && "name" in error && error.name === name;
-}
-
-function hasStatusCode<StatusCode extends number>(
-  error: unknown,
-  statusCode: StatusCode,
-): error is StatusCodeError<StatusCode> {
-  if (!isPropertyHolder(error) || !("$metadata" in error)) return false;
-  const metadata = error.$metadata;
-  return (
-    isPropertyHolder(metadata) &&
-    "httpStatusCode" in metadata &&
-    metadata.httpStatusCode === statusCode
-  );
-}
-
-function isNotFoundError(
-  error: unknown,
-): error is
-  | NamedError<"NotFound">
-  | StatusCodeError<typeof NotFoundStatusCode> {
-  return hasName(error, "NotFound") || hasStatusCode(error, NotFoundStatusCode);
 }
 
 function mapHeadObjectToFileMetadata(
@@ -300,14 +271,8 @@ function mapHeadObjectToFileMetadata(
   return fileMetadata;
 }
 
-const CopySourceSeparator = "/";
-
 function buildCopySource(bucket: string, sourceKey: string): string {
-  const encodedKey = sourceKey
-    .split(CopySourceSeparator)
-    .map(encodeURIComponent)
-    .join(CopySourceSeparator);
-  return `${bucket}/${encodedKey}`;
+  return `${bucket}/${encodeKey(sourceKey)}`;
 }
 
 export namespace internal {
@@ -353,6 +318,7 @@ export namespace internal {
     const uploadUrl = await getSignedUrl(client, command, {
       expiresIn,
       unhoistableHeaders: buildUnhoistableHeaders(metadata),
+      unsignableHeaders: new Set(BodyChecksumHeaders),
     });
 
     return {
