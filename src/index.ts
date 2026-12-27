@@ -137,25 +137,18 @@ async function setupStagingLifecycleForEntry(
   if (expirationDays === undefined || expirationDays <= 0) {
     return;
   }
-  try {
-    const buckets = [
-      entry.config.bucket,
-      ...(entry.config.attachmentPrivateBucket
-        ? [entry.config.attachmentPrivateBucket]
-        : []),
-    ];
-    await Promise.all(
-      buckets.map((bucket) =>
-        applyStagingLifecycleRule(
-          getS3Client(entry.storage),
-          bucket,
-          expirationDays,
-        ),
-      ),
-    );
-  } catch (error: unknown) {
-    Logging.Warn(StagingLifecycleErrorPrefix, entry.config.bucket, error);
-  }
+  const { bucket: mainBucket, attachmentPrivateBucket } = entry.config;
+  const buckets = new Set([mainBucket, attachmentPrivateBucket || mainBucket]);
+  const client = getS3Client(entry.storage);
+  await Promise.all(
+    [...buckets].map(async (bucket) => {
+      try {
+        await applyStagingLifecycleRule(client, bucket, expirationDays);
+      } catch (error: unknown) {
+        Logging.Warn(StagingLifecycleErrorPrefix, bucket, error);
+      }
+    }),
+  );
 }
 
 const AssumedPrivateBucketsWarning =

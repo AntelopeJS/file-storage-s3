@@ -234,6 +234,18 @@ void test("a missing bucket is an error, not a missing file", async () => {
   await assert.rejects(PromoteFile("__staging__/report.txt"), missingBucket);
 });
 
+void test("a failed staging rule names the bucket it failed on", async () => {
+  const absent = `absent-${randomUUID()}`;
+  await configure({
+    bucket: publicBucket,
+    attachmentPrivateBucket: absent,
+    defaultVisibility: "public",
+    stagingExpirationDays: 1,
+  });
+  assert.equal(warningsAbout(absent), 1);
+  assert.equal(warningsAbout(publicBucket), 0);
+});
+
 void test("a storage public by default checks no bucket", async () => {
   await configure({ bucket: publicBucket, defaultVisibility: "public" });
   const { resourceKey } = await WriteFile(Request, Buffer.from(Body));
