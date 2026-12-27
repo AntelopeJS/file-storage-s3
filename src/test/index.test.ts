@@ -383,14 +383,14 @@ interface LifecycleCapture {
 }
 
 function createLifecycleMockClient(
-  existingRules: LifecycleRule[],
+  existing: LifecycleResponse,
   capture: LifecycleCapture,
 ): S3Client {
   const send = (
     command: LifecycleCommand,
   ): Promise<LifecycleResponse | Record<string, never>> => {
     if (command instanceof GetBucketLifecycleConfigurationCommand) {
-      return Promise.resolve({ Rules: existingRules });
+      return Promise.resolve(existing);
     }
     if (command instanceof PutBucketLifecycleConfigurationCommand) {
       capture.input = command.input;
@@ -402,7 +402,7 @@ function createLifecycleMockClient(
 }
 
 describe("staging lifecycle rule", () => {
-  it("targets only the staging prefix and preserves existing rules", async () => {
+  it("targets only the staging prefix and preserves the existing configuration", async () => {
     const existingRule: LifecycleRule = {
       ID: "archive-cleanup",
       Status: "Enabled",
@@ -410,7 +410,13 @@ describe("staging lifecycle rule", () => {
       Expiration: { Days: 30 },
     };
     const capture: LifecycleCapture = {};
-    const client = createLifecycleMockClient([existingRule], capture);
+    const client = createLifecycleMockClient(
+      {
+        Rules: [existingRule],
+        TransitionDefaultMinimumObjectSize: "varies_by_storage_class",
+      },
+      capture,
+    );
 
     await applyStagingLifecycleRule(client, DefaultBucket, 2);
 
@@ -421,6 +427,10 @@ describe("staging lifecycle rule", () => {
     assert.ok(rules.some((rule) => rule.ID === "archive-cleanup"));
     assert.ok(stagingRule);
     assert.equal(stagingRule?.Expiration?.Days, 2);
+    assert.equal(
+      capture.input?.TransitionDefaultMinimumObjectSize,
+      "varies_by_storage_class",
+    );
   });
 
   it("replaces a previous staging rule instead of duplicating it", async () => {
@@ -431,7 +441,10 @@ describe("staging lifecycle rule", () => {
       Expiration: { Days: 7 },
     };
     const capture: LifecycleCapture = {};
-    const client = createLifecycleMockClient([previousStagingRule], capture);
+    const client = createLifecycleMockClient(
+      { Rules: [previousStagingRule] },
+      capture,
+    );
 
     await applyStagingLifecycleRule(client, DefaultBucket, 1);
 

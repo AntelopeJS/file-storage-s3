@@ -1,6 +1,7 @@
 import { STAGING_PREFIX } from "@antelopejs/interface-file-storage";
 import {
   GetBucketLifecycleConfigurationCommand,
+  type GetBucketLifecycleConfigurationCommandOutput,
   type LifecycleRule,
   PutBucketLifecycleConfigurationCommand,
   type S3Client,
@@ -9,6 +10,11 @@ import {
 const StagingLifecycleRuleId = "antelopejs-staging-expiration";
 const NoLifecycleConfigErrorName = "NoSuchLifecycleConfiguration";
 const EnabledStatus = "Enabled";
+
+type ExistingConfiguration = Pick<
+  GetBucketLifecycleConfigurationCommandOutput,
+  "Rules" | "TransitionDefaultMinimumObjectSize"
+>;
 
 interface NoLifecycleConfigError {
   name: typeof NoLifecycleConfigErrorName;
@@ -23,18 +29,17 @@ function isNoLifecycleConfigError(
   return "name" in error && error.name === NoLifecycleConfigErrorName;
 }
 
-async function getExistingRules(
+async function getExistingConfiguration(
   client: S3Client,
   bucket: string,
-): Promise<LifecycleRule[]> {
+): Promise<ExistingConfiguration> {
   try {
-    const response = await client.send(
+    return await client.send(
       new GetBucketLifecycleConfigurationCommand({ Bucket: bucket }),
     );
-    return response.Rules ?? [];
   } catch (error: unknown) {
     if (isNoLifecycleConfigError(error)) {
-      return [];
+      return {};
     }
     throw error;
   }
@@ -54,13 +59,13 @@ export async function applyStagingLifecycleRule(
   bucket: string,
   expirationDays: number,
 ): Promise<void> {
-  const existingRules = await getExistingRules(client, bucket);
-  const otherRules = existingRules.filter(
-    (rule) => rule.ID !== StagingLifecycleRuleId,
-  );
+  const { Rules = [], TransitionDefaultMinimumObjectSize } =
+    await getExistingConfiguration(client, bucket);
+  const otherRules = Rules.filter((rule) => rule.ID !== StagingLifecycleRuleId);
   await client.send(
     new PutBucketLifecycleConfigurationCommand({
       Bucket: bucket,
+      TransitionDefaultMinimumObjectSize,
       LifecycleConfiguration: {
         Rules: [...otherRules, buildStagingRule(expirationDays)],
       },
