@@ -62,9 +62,9 @@ function visibilityInKey(
   config: StorageConfig,
 ): Visibility | undefined {
   if (request.visibility) return request.visibility;
-  const { bucket, attachmentPrivateBucket = bucket } = config;
+  const { bucket, attachmentPrivateBucket } = config;
   return config.defaultVisibility === "private" &&
-    attachmentPrivateBucket !== bucket
+    (attachmentPrivateBucket || bucket) !== bucket
     ? "private"
     : undefined;
 }
