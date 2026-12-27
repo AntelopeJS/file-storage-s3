@@ -211,6 +211,16 @@ void test("a requested private file still needs a bucket that blocks all public 
   );
 });
 
+void test("a public file is readable at its URL whatever its key contains", async () => {
+  await configure({ bucket: publicBucket, defaultVisibility: "public" });
+  const { resourceKey } = await WriteFile(
+    { ...Request, filename: "report.v#1?", path: "50%/R&D #2" },
+    Buffer.from(Body),
+  );
+  const { url } = await CreateReadUrl(resourceKey);
+  assert.equal(await (await fetch(url)).text(), Body);
+});
+
 void test("a storage public by default checks no bucket", async () => {
   await configure({ bucket: publicBucket, defaultVisibility: "public" });
   const { resourceKey } = await WriteFile(Request, Buffer.from(Body));

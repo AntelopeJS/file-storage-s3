@@ -40,6 +40,7 @@ import { promote, uploadMetadata } from "./promotion";
 import { getS3Client, getStorageConfig, type StorageConfig } from "../../index";
 
 const DefaultMimetype = "application/octet-stream";
+const KeySeparator = "/";
 const PathTrimRegex = /^\/|\/$/g;
 const MetadataHeaderPrefix = "x-amz-meta-";
 const VisibilityKeyPrefix = "__visibility__/";
@@ -217,6 +218,13 @@ function buildUnhoistableHeaders(
   ]);
 }
 
+function encodeKey(resourceKey: string): string {
+  return resourceKey
+    .split(KeySeparator)
+    .map(encodeURIComponent)
+    .join(KeySeparator);
+}
+
 function buildPublicReadUrl(
   resourceKey: string,
   config: StorageConfig,
@@ -224,7 +232,7 @@ function buildPublicReadUrl(
   if (visibilityForKey(resourceKey, config) !== "public") return undefined;
   const publicUrl = config.publicUrl;
   if (!publicUrl) return undefined;
-  return `${publicUrl.replace(/\/$/, "")}/${resourceKey}`;
+  return `${publicUrl.replace(/\/$/, "")}/${encodeKey(resourceKey)}`;
 }
 
 function isErrorLike(error: unknown): error is object {
@@ -257,14 +265,8 @@ function mapHeadObjectToFileMetadata(
   return fileMetadata;
 }
 
-const CopySourceSeparator = "/";
-
 function buildCopySource(bucket: string, sourceKey: string): string {
-  const encodedKey = sourceKey
-    .split(CopySourceSeparator)
-    .map(encodeURIComponent)
-    .join(CopySourceSeparator);
-  return `${bucket}/${encodedKey}`;
+  return `${bucket}/${encodeKey(sourceKey)}`;
 }
 
 export namespace internal {
