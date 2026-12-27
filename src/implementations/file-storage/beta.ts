@@ -30,7 +30,11 @@ import {
   type WriteFileResponse,
 } from "@antelopejs/interface-file-storage";
 
-import { normalizeMetadataKeys } from "./metadata";
+import {
+  decodeMetadataValues,
+  encodeMetadataValues,
+  normalizeMetadataKeys,
+} from "./metadata";
 import {
   assertDefaultPrivateBucket,
   assertPrivateBucket,
@@ -175,10 +179,12 @@ function validateUploadRequest(
 }
 
 function buildMetadata(request: UploadRequest): Record<string, string> {
-  return uploadMetadata({
-    filename: request.filename,
-    ...normalizeMetadataKeys(request.metadata),
-  });
+  return uploadMetadata(
+    encodeMetadataValues({
+      filename: request.filename,
+      ...normalizeMetadataKeys(request.metadata),
+    }),
+  );
 }
 
 function buildMetadataHeaders(
@@ -280,7 +286,7 @@ function mapHeadObjectToFileMetadata(
   response: HeadObjectCommandOutput,
   resourceKey: string,
 ): FileMetadata {
-  const metadata = response.Metadata;
+  const metadata = response.Metadata && decodeMetadataValues(response.Metadata);
   const fileMetadata: FileMetadata = {
     filename: metadata?.filename ?? "",
     resourceKey,
