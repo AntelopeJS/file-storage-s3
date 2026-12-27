@@ -6,7 +6,9 @@ import {
   CreateUploadUrl,
   DeleteFile,
   FileExists,
+  MoveFile,
   PromoteFile,
+  ReadFile,
   WriteFile,
 } from "@antelopejs/interface-file-storage";
 import { Logging } from "@antelopejs/interface-core/logging";
@@ -219,6 +221,17 @@ void test("a public file is readable at its URL whatever its key contains", asyn
   );
   const { url } = await CreateReadUrl(resourceKey);
   assert.equal(await (await fetch(url)).text(), Body);
+});
+
+void test("a missing bucket is an error, not a missing file", async () => {
+  await configure({
+    bucket: `absent-${randomUUID()}`,
+    defaultVisibility: "public",
+  });
+  const missingBucket = { name: "NoSuchBucket" };
+  await assert.rejects(ReadFile("report.txt"), missingBucket);
+  await assert.rejects(MoveFile("report.txt", "moved.txt"), missingBucket);
+  await assert.rejects(PromoteFile("__staging__/report.txt"), missingBucket);
 });
 
 void test("a storage public by default checks no bucket", async () => {

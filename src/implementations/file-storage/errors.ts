@@ -1,4 +1,5 @@
 const NotFoundStatusCode = 404;
+const MissingBucketErrorName = "NoSuchBucket";
 
 function isPropertyHolder(value: unknown): value is object {
   return (
@@ -39,5 +40,6 @@ export function isNotFoundError(
 ): error is
   | NamedError<"NotFound">
   | StatusCodeError<typeof NotFoundStatusCode> {
+  if (hasName(error, MissingBucketErrorName)) return false;
   return hasName(error, "NotFound") || hasStatusCode(error, NotFoundStatusCode);
 }
