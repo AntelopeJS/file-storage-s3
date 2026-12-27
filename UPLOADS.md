@@ -80,6 +80,12 @@ The operator is then responsible for keeping the private bucket private: do not 
 
 S3 stores user metadata as `x-amz-meta-*` headers, whose names are case-insensitive and lowercase on the wire. The module lowercases metadata keys before signing an upload, so `{ tenantId: "t" }` becomes the signed header `x-amz-meta-tenantid`. `GetFileMetadata` returns the keys S3 stores, in lowercase: read `metadata.tenantid`, not `metadata.tenantId`. Keys that only differ by casing, such as `tenantId` and `tenantid`, collide once lowercased and make `CreateUploadUrl` throw instead of silently dropping one value. A key that lowercases to `__proto__` makes `CreateUploadUrl` and `WriteFile` throw as well: the AWS SDK parses stored `x-amz-meta-*` headers into a plain object, where that key never reads back.
 
+## Metadata values
+
+An HTTP header carries only printable ASCII. The module writes any other filename or metadata value, such as `résumé.pdf`, as an [RFC 2047](https://datatracker.ietf.org/doc/html/rfc2047) encoded word: `=?UTF-8?B?csOpc3Vtw6kucGRm?=`. AWS S3 and Cloudflare R2 document the same form for metadata outside ASCII. `GetFileMetadata` returns the original text. The headers of `CreateUploadUrl` hold the encoded value, so clients send them unchanged. A program that reads the bucket without this module must decode these values itself.
+
+The encoded form is longer than the text, and it counts toward the metadata size limit of the provider.
+
 ## Browser CORS requirements
 
 Before rolling out the new header, operators must ensure that the CORS rules of each bucket that clients upload to allow the application origin, the PUT method, and the `if-none-match` header together with `content-type`, metadata headers, and any SDK-required checksum headers. Otherwise the browser can reject the preflight before sending the PUT. JavaScript supplies `If-None-Match` from the response headers; the browser controls `Content-Length`. Expose `ETag` only if the application reads it; it is not a generation or ownership proof. CORS does not replace authorization.

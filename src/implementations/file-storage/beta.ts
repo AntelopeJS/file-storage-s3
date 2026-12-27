@@ -31,7 +31,11 @@ import {
 } from "@antelopejs/interface-file-storage";
 
 import { hasStatusCode, isNotFoundError } from "./errors";
-import { normalizeMetadataKeys } from "./metadata";
+import {
+  decodeMetadataValues,
+  encodeMetadataValues,
+  normalizeMetadataKeys,
+} from "./metadata";
 import {
   assertDefaultPrivateBucket,
   assertPrivateBucket,
@@ -63,9 +67,9 @@ function visibilityInKey(
   config: StorageConfig,
 ): Visibility | undefined {
   if (request.visibility) return request.visibility;
-  const { bucket, attachmentPrivateBucket = bucket } = config;
+  const { bucket, attachmentPrivateBucket } = config;
   return config.defaultVisibility === "private" &&
-    attachmentPrivateBucket !== bucket
+    (attachmentPrivateBucket || bucket) !== bucket
     ? "private"
     : undefined;
 }
@@ -180,10 +184,12 @@ function validateUploadRequest(
 }
 
 function buildMetadata(request: UploadRequest): Record<string, string> {
-  return uploadMetadata({
-    filename: request.filename,
-    ...normalizeMetadataKeys(request.metadata),
-  });
+  return uploadMetadata(
+    encodeMetadataValues({
+      filename: request.filename,
+      ...normalizeMetadataKeys(request.metadata),
+    }),
+  );
 }
 
 function buildMetadataHeaders(
@@ -251,7 +257,7 @@ function mapHeadObjectToFileMetadata(
   response: HeadObjectCommandOutput,
   resourceKey: string,
 ): FileMetadata {
-  const metadata = response.Metadata;
+  const metadata = response.Metadata && decodeMetadataValues(response.Metadata);
   const fileMetadata: FileMetadata = {
     filename: metadata?.filename ?? "",
     resourceKey,

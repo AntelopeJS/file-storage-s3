@@ -199,6 +199,17 @@ void test("one bucket for both settings keeps its keys", async () => {
   await assertSignedRead(key);
 });
 
+void test("an empty attachmentPrivateBucket counts as unset", async () => {
+  await configure({ bucket: blockedBucket, attachmentPrivateBucket: "" });
+  await assertSignedRead(await uploadByUrl());
+  await assert.rejects(
+    CreateUploadUrl(PrivateRequest),
+    /attachmentPrivateBucket is required/,
+  );
+  await configure({ bucket: publicBucket, attachmentPrivateBucket: "" });
+  await assert.rejects(CreateUploadUrl(Request), /allows public access/);
+});
+
 void test("a requested private file still needs a bucket that blocks all public access", async () => {
   await configure({
     bucket: publicBucket,
