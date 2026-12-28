@@ -279,6 +279,24 @@ void test("WriteFile reports a conflict on its first attempt", async () => {
   );
 });
 
+void test("only an existing file is refused a move to another bucket", async () => {
+  await configure({
+    bucket: publicBucket,
+    attachmentPrivateBucket: blockedBucket,
+    defaultVisibility: "public",
+  });
+  const publicKey = `${randomUUID()}.txt`;
+  const privateKey = `__visibility__/private/${randomUUID()}.txt`;
+  await MoveFile(publicKey, privateKey);
+  await MoveFile(privateKey, publicKey);
+  const { resourceKey } = await WriteFile(Request, Buffer.from(Body));
+  await assert.rejects(
+    MoveFile(resourceKey, privateKey),
+    /across visibility boundaries/,
+  );
+  assert.equal(await FileExists(resourceKey), true);
+});
+
 void test("a failed staging rule names the bucket it failed on", async () => {
   const absent = `absent-${randomUUID()}`;
   await configure({

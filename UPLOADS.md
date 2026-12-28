@@ -39,7 +39,7 @@ With `defaultVisibility: "private"`, an upload that sets no visibility goes to o
 - With an `attachmentPrivateBucket` other than `bucket`, it goes there, and its key starts with `__visibility__/private/`, after the staging prefix if there is one.
 - Otherwise, it goes to `bucket`, under a key without a visibility prefix.
 
-A key without a visibility prefix always belongs to `bucket`. When you add `attachmentPrivateBucket` later, the files already in `bucket` stay there, and the module still reads, promotes, moves, and deletes them. They are only as private as `bucket` is. Block public access on it, or upload these files again and delete the old ones. `MoveFile` throws when the source and the destination belong to different buckets.
+A key without a visibility prefix always belongs to `bucket`. When you add `attachmentPrivateBucket` later, the files already in `bucket` stay there, and the module still reads, promotes, moves, and deletes them. They are only as private as `bucket` is. Block public access on it, or upload these files again and delete the old ones. `MoveFile` throws when the source and the destination belong to different buckets, unless the source does not exist: it then does nothing, as in a single bucket.
 
 The module checks the bucket of these files once per process, at startup, without delaying the startup:
 

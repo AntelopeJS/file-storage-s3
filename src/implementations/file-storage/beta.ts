@@ -499,8 +499,10 @@ export namespace internal {
     const config = getStorageConfig(storage);
     const sourceBucket = await bucketForKey(sourceKey, config, client);
     const destinationBucket = await bucketForKey(destKey, config, client);
-    if (sourceBucket !== destinationBucket)
+    if (sourceBucket !== destinationBucket) {
+      if (!(await fileExists(sourceKey, storage))) return;
       throw new Error("Cannot move a file across visibility boundaries");
+    }
 
     try {
       await client.send(
