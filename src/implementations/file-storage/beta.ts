@@ -163,6 +163,13 @@ function validateUploadRequest(
   request: UploadRequest,
   constraints?: UploadConstraints,
 ): void {
+  if (!Number.isSafeInteger(request.size) || request.size < 0) {
+    throw new UploadValidationError(
+      `File size ${String(request.size)} is not a whole number of bytes`,
+      "SIZE_EXCEEDED",
+    );
+  }
+
   const maxSize = constraints?.maxSize;
   if (maxSize !== undefined && request.size > maxSize) {
     throw new UploadValidationError(
@@ -318,6 +325,7 @@ export namespace internal {
     const expiresIn = config.defaultUploadExpiration;
     const uploadUrl = await getSignedUrl(client, command, {
       expiresIn,
+      signableHeaders: new Set(["content-type"]),
       unhoistableHeaders: buildUnhoistableHeaders(metadata),
       unsignableHeaders: new Set(BodyChecksumHeaders),
     });

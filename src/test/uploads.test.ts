@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { CreateUploadUrl, WriteFile } from "@antelopejs/interface-file-storage";
+import {
+  CreateUploadUrl,
+  type PresignedUploadResponse,
+  type UploadConstraints,
+  WriteFile,
+} from "@antelopejs/interface-file-storage";
 
 import { uploadSignature } from "./upload-signature";
 
@@ -168,5 +173,62 @@ describe("upload URL checksum", () => {
       (name) => name.toLowerCase().includes("checksum"),
     );
     assert.deepEqual(checksums, []);
+  });
+});
+
+interface UncheckedRequest {
+  filename: string;
+  mimetype: string;
+  size?: number | string | null;
+}
+
+interface UncheckedCaller {
+  createUploadUrl(
+    request: UncheckedRequest,
+    constraints?: UploadConstraints,
+  ): Promise<PresignedUploadResponse>;
+}
+
+describe("declared upload size", () => {
+  it("refuses a size that is not a whole number of bytes, with or without a limit", async () => {
+    const caller: UncheckedCaller = { createUploadUrl: CreateUploadUrl };
+    const file = { filename: "a.png", mimetype: "image/png" };
+    for (const request of [
+      file,
+      ...[null, NaN, -1, 2.5, "3"].map((size) => ({ ...file, size })),
+    ]) {
+      for (const constraints of [undefined, { maxSize: 10 }])
+        await assert.rejects(caller.createUploadUrl(request, constraints), {
+          name: "UploadValidationError",
+          code: "SIZE_EXCEEDED",
+        });
+    }
+  });
+
+  it("signs the length of an empty file", async () => {
+    const { uploadUrl } = await CreateUploadUrl({
+      filename: "empty.txt",
+      mimetype: "text/plain",
+      size: 0,
+    });
+    const signed = signedHeaders(new URL(uploadUrl));
+    assert.ok(signed.includes("content-length"));
+  });
+});
+
+describe("signed upload MIME type", () => {
+  it("refuses another MIME type than the one the URL was issued for", async () => {
+    const { uploadUrl, headers } = await CreateUploadUrl(
+      { filename: "avatar.png", mimetype: "image/png", size: 3 },
+      { allowedMimetypes: ["image/png"] },
+    );
+    const url = new URL(uploadUrl);
+    const expected = url.searchParams.get("X-Amz-Signature");
+    assert.equal(uploadSignature(url, headers, TestSecret), expected);
+    const altered = { ...headers, "Content-Type": "text/html" };
+    assert.notEqual(uploadSignature(url, altered, TestSecret), expected);
+    const omitted = { ...headers };
+    delete omitted["Content-Type"];
+    assert.notEqual(uploadSignature(url, omitted, TestSecret), expected);
   });
 });
