@@ -10,6 +10,7 @@ import {
   type HeadObjectCommandOutput,
   PutObjectCommand,
   type S3Client,
+  S3ServiceException,
 } from "@aws-sdk/client-s3";
 import {
   type FileMetadata,
@@ -358,9 +359,11 @@ export namespace internal {
         }),
       );
     } catch (error: unknown) {
-      if (isErrorLike(error) && hasStatusCode(error, 412))
-        throw new FileConflictError(resourceKey);
-      throw error;
+      if (!isErrorLike(error) || !hasStatusCode(error, 412)) throw error;
+      const isRetryAnswer =
+        error instanceof S3ServiceException &&
+        (error.$metadata.attempts ?? 1) > 1;
+      if (!isRetryAnswer) throw new FileConflictError(resourceKey);
     }
     return { resourceKey };
   };

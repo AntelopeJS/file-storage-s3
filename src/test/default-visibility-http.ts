@@ -5,6 +5,7 @@ import {
   CreateReadUrl,
   CreateUploadUrl,
   DeleteFile,
+  FileConflictError,
   FileExists,
   MoveFile,
   PromoteFile,
@@ -21,7 +22,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 
-import { construct, destroy, type StorageConfig } from "../index";
+import { construct, destroy, getS3Client, type StorageConfig } from "../index";
 import { MotoEndpoint, TestCredentials } from "./moto";
 
 const Body = "confidential";
@@ -243,6 +244,39 @@ void test("a missing bucket is an error, not a missing file", async () => {
   await assert.rejects(ReadFile("report.txt"), missingBucket);
   await assert.rejects(MoveFile("report.txt", "moved.txt"), missingBucket);
   await assert.rejects(PromoteFile("__staging__/report.txt"), missingBucket);
+});
+
+void test("WriteFile succeeds when the answer to its first attempt is lost", async () => {
+  await configure({ bucket: publicBucket, defaultVisibility: "public" });
+  let attempts = 0;
+  getS3Client().middlewareStack.add(
+    (next) => async (args) => {
+      attempts++;
+      const answer = await next(args);
+      if (attempts > 1) return answer;
+      throw Object.assign(new Error("lost answer"), { name: "TimeoutError" });
+    },
+    { step: "finalizeRequest", priority: "low" },
+  );
+  const { resourceKey } = await WriteFile(Request, Buffer.from(Body));
+  assert.equal(attempts, 2);
+  const { url } = await CreateReadUrl(resourceKey);
+  assert.equal(await (await fetch(url)).text(), Body);
+});
+
+void test("WriteFile reports a conflict on its first attempt", async () => {
+  await configure({ bucket: publicBucket, defaultVisibility: "public" });
+  getS3Client().middlewareStack.add(
+    (next) => async (args) => {
+      await next(args);
+      return next(args);
+    },
+    { step: "finalizeRequest", priority: "low" },
+  );
+  await assert.rejects(
+    WriteFile(Request, Buffer.from(Body)),
+    FileConflictError,
+  );
 });
 
 void test("a failed staging rule names the bucket it failed on", async () => {

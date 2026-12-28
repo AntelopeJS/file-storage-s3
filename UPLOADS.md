@@ -6,7 +6,7 @@ The first completed conditional PUT creates the object. A replay with identical 
 
 ## Server-side writes
 
-`WriteFile` (`@antelopejs/interface-file-storage` >=0.1.5) stores bytes held by the server under a fresh UUID key, with the same create-only `If-None-Match: *` condition: one `PutObjectCommand`, no presigned URL. The body must match the declared `size`, and the request passes the same type and size constraints as `CreateUploadUrl`. A 412 answer throws `FileConflictError`; the adapter does not retry.
+`WriteFile` (`@antelopejs/interface-file-storage` >=0.1.5) stores bytes held by the server under a fresh UUID key, with the same create-only `If-None-Match: *` condition: one `PutObjectCommand`, no presigned URL. The body must match the declared `size`, and the request passes the same type and size constraints as `CreateUploadUrl`. A 412 answer to the first attempt throws `FileConflictError`. The AWS SDK retries a request that got no answer or a server error. A 412 answer to such a retry means that an earlier attempt stored the bytes, because no other writer knows the new key, so `WriteFile` then returns the key.
 
 ## Server-side reads
 
