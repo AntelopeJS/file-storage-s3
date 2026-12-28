@@ -6,7 +6,7 @@ The first completed conditional PUT creates the object. A replay with identical 
 
 ## Server-side writes
 
-`WriteFile` (`@antelopejs/interface-file-storage` >=0.1.5) stores bytes held by the server under a fresh UUID key, with the same create-only `If-None-Match: *` condition: one `PutObjectCommand`, no presigned URL. The body must match the declared `size`, and the request passes the same type and size constraints as `CreateUploadUrl`. A 412 answer throws `FileConflictError`; the adapter does not retry.
+`WriteFile` (`@antelopejs/interface-file-storage` >=0.1.5) stores bytes held by the server under a fresh UUID key, with the same create-only `If-None-Match: *` condition: one `PutObjectCommand`, no presigned URL. The body must match the declared `size`, and the request passes the same type and size constraints as `CreateUploadUrl`. A 412 answer to the first attempt throws `FileConflictError`. The AWS SDK retries a request that got no answer or a server error. A 412 answer to such a retry means that an earlier attempt stored the bytes, because no other writer knows the new key, so `WriteFile` then returns the key.
 
 ## Server-side reads
 
@@ -39,7 +39,7 @@ With `defaultVisibility: "private"`, an upload that sets no visibility goes to o
 - With an `attachmentPrivateBucket` other than `bucket`, it goes there, and its key starts with `__visibility__/private/`, after the staging prefix if there is one.
 - Otherwise, it goes to `bucket`, under a key without a visibility prefix.
 
-A key without a visibility prefix always belongs to `bucket`. When you add `attachmentPrivateBucket` later, the files already in `bucket` stay there, and the module still reads, promotes, moves, and deletes them. They are only as private as `bucket` is. Block public access on it, or upload these files again and delete the old ones. `MoveFile` throws when the source and the destination belong to different buckets.
+A key without a visibility prefix always belongs to `bucket`. When you add `attachmentPrivateBucket` later, the files already in `bucket` stay there, and the module still reads, promotes, moves, and deletes them. They are only as private as `bucket` is. Block public access on it, or upload these files again and delete the old ones. `MoveFile` throws when the source and the destination belong to different buckets, unless the source does not exist: it then does nothing, as in a single bucket.
 
 The module checks the bucket of these files once per process, at startup, without delaying the startup:
 
