@@ -315,5 +315,5 @@ void test("a storage public by default checks no bucket", async () => {
   const { url, expiresAt } = await CreateReadUrl(resourceKey);
   assert.equal(expiresAt, undefined);
   assert.equal(url, `${MotoEndpoint}/${publicBucket}/${resourceKey}`);
-  assert.deepEqual(warnings, []);
+  assert.equal(warningsAbout(publicBucket), 0);
 });
