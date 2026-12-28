@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.2.0
+
+[compare changes](https://github.com/AntelopeJS/file-storage-s3/compare/v0.1.15...v0.2.0)
+
+### 🩹 Fixes
+
+- **storage:** Repair upload URLs, public read URLs and missing bucket errors ([#115](https://github.com/AntelopeJS/file-storage-s3/pull/115))
+- **metadata:** Store filenames outside printable ASCII, and keep bucket settings ([#116](https://github.com/AntelopeJS/file-storage-s3/pull/116))
+- **storage:** Keep WriteFile's own retried write, and ignore missing files in MoveFile ([#117](https://github.com/AntelopeJS/file-storage-s3/pull/117))
+- **client:** Fail a storage call that gets no answer ([#118](https://github.com/AntelopeJS/file-storage-s3/pull/118))
+- **upload:** Sign what an upload declares, and move to interface-file-storage 0.2 ([#120](https://github.com/AntelopeJS/file-storage-s3/pull/120))
+
+### 📖 Documentation
+
+- **changelog:** Add the upgrade notes of 0.1.15 ([#113](https://github.com/AntelopeJS/file-storage-s3/pull/113))
+
+### 🏡 Chore
+
+- **deps:** Update antelopejs packages ([#114](https://github.com/AntelopeJS/file-storage-s3/pull/114))
+- **deps:** Update non-major dependencies ([#119](https://github.com/AntelopeJS/file-storage-s3/pull/119))
+
+### ❤️ Contributors
+
+- Antony Rizzitelli
+
 ## v0.1.15
 
 [compare changes](https://github.com/AntelopeJS/file-storage-s3/compare/v0.1.14...v0.1.15)
