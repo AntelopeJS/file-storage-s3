@@ -51,6 +51,9 @@ interface ParsedConfig {
 let moduleConfig: ParsedConfig | null = null;
 const s3Clients: Map<string, S3Client> = new Map();
 
+const ConnectionLimit = 10_000;
+const InactivityLimit = 120_000;
+
 function createS3Client(config: StorageConfig): S3Client {
   return new S3Client({
     endpoint: config.endpoint,
@@ -58,6 +61,10 @@ function createS3Client(config: StorageConfig): S3Client {
     credentials: {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
+    },
+    requestHandler: {
+      connectionTimeout: ConnectionLimit,
+      socketTimeout: InactivityLimit,
     },
   });
 }
