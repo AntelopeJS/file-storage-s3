@@ -76,6 +76,17 @@ The module continues when the provider does not implement one of these calls (`5
 
 The operator is then responsible for keeping the private bucket private: do not attach a public bucket policy, public ACLs, anonymous access rules, or a public domain to it. Providers can under-report public access (MinIO reports `IsPublic: false` through `GetBucketPolicyStatus` even with an anonymous read policy), so do not rely on these checks alone. The option defaults to `false`, which keeps the strict verification.
 
+## Time limits
+
+A call from the server to the storage fails with a `TimeoutError` when one of these limits passes:
+
+- The connection is not open after 10 seconds.
+- No byte moves in either direction for 120 seconds. A long transfer is not cut while it progresses.
+
+The AWS SDK makes up to 3 attempts, so a call to a storage that never answers fails after about 6 minutes. `PromoteFile` cannot send its stream twice, so it makes one attempt to write.
+
+The second limit also covers the stream of `ReadFile`. A reader that stops reading a large file for 120 seconds stops the traffic, and its stream then fails with the same error. Upload and read URLs are not affected, because their requests do not go through the server.
+
 ## Metadata keys
 
 S3 stores user metadata as `x-amz-meta-*` headers, whose names are case-insensitive and lowercase on the wire. The module lowercases metadata keys before signing an upload, so `{ tenantId: "t" }` becomes the signed header `x-amz-meta-tenantid`. `GetFileMetadata` returns the keys S3 stores, in lowercase: read `metadata.tenantid`, not `metadata.tenantId`. Keys that only differ by casing, such as `tenantId` and `tenantid`, collide once lowercased and make `CreateUploadUrl` throw instead of silently dropping one value. A key that lowercases to `__proto__` makes `CreateUploadUrl` and `WriteFile` throw as well: the AWS SDK parses stored `x-amz-meta-*` headers into a plain object, where that key never reads back.
@@ -94,7 +105,7 @@ See AWS documentation for [conditional writes](https://docs.aws.amazon.com/Amazo
 
 ## Verification
 
-The Antelope runner discovers the provider-neutral conformance suite from the implemented interface's `dist/tests` directory. Those tests use the public interface and real HTTP uploads and reads against Moto, including explicit public and private visibility, metadata preservation, promotion replay, conflicts, cleanup, and validation. Provider-local tests retain S3 command, routing, lifecycle, and independent SigV4 HMAC assertions. The runner also executes the HTTP tests in `dist/test/uploads-http.js` and `dist/test/default-visibility-http.js` in isolated processes, keeping their module lifecycle and SDK fault injection separate from the shared suite.
+The Antelope runner discovers the provider-neutral conformance suite from the implemented interface's `dist/tests` directory. Those tests use the public interface and real HTTP uploads and reads against Moto, including explicit public and private visibility, metadata preservation, promotion replay, conflicts, cleanup, and validation. Provider-local tests retain S3 command, routing, lifecycle, and independent SigV4 HMAC assertions. The runner also executes the HTTP tests in `dist/test/uploads-http.js`, `dist/test/default-visibility-http.js`, and `dist/test/time-limits-http.js` in isolated processes, keeping their module lifecycle and SDK fault injection separate from the shared suite.
 
 Start disposable Moto 5.2.3 before running the tests. CI supplies a pinned Moto service; locally, run the server in another terminal. `S3_UPLOAD_TEST_ENDPOINT` defaults to `http://127.0.0.1:5005` and must be a loopback endpoint. The root test fixture creates a public-read bucket and a separate bucket with all public-access-block flags enabled.
 

@@ -22,6 +22,7 @@ describe("S3 HTTP fault and conditional-write coverage", () => {
         "--test",
         join(__dirname, "uploads-http.js"),
         join(__dirname, "default-visibility-http.js"),
+        join(__dirname, "time-limits-http.js"),
       ],
       {
         env: { ...process.env, S3_UPLOAD_TEST_ENDPOINT: MotoEndpoint },
