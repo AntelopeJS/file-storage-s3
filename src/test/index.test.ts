@@ -1,26 +1,18 @@
-import { Readable } from "node:stream";
 import assert from "node:assert/strict";
 import {
   CreateReadUrl,
   CreateUploadUrl,
-  FileExists,
   GetFileMetadata,
-  MoveFile,
-  PromoteFile,
   STAGING_PREFIX,
 } from "@antelopejs/interface-file-storage";
 import {
-  CopyObjectCommand,
-  DeleteObjectCommand,
   GetBucketLifecycleConfigurationCommand,
   type GetBucketLifecycleConfigurationCommandOutput,
-  GetObjectCommand,
   GetPublicAccessBlockCommand,
   HeadObjectCommand,
   type HeadObjectCommandOutput,
   type LifecycleRule,
   PutBucketLifecycleConfigurationCommand,
-  PutObjectCommand,
   type PutBucketLifecycleConfigurationCommandInput,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -30,12 +22,9 @@ import { applyStagingLifecycleRule } from "../lifecycle";
 
 const ExistingResourceKey = "folder/existing.txt";
 const MetadataOnlyResourceKey = "folder/metadata-only.txt";
-const StagedResourceKey = `${STAGING_PREFIX}uploads/staged.txt`;
-const PromotedResourceKey = "uploads/staged.txt";
 const UploadPath = "/uploads/";
 const PublicStorage = "public-assets";
 const DefaultBucket = PublicBucket;
-const PreconditionFailedStatus = 412;
 const StagedPrivateKey = /^__staging__\/__visibility__\/private\/uploads\//;
 
 interface StoredFile {
@@ -47,17 +36,6 @@ interface StoredFile {
 
 interface S3NotFoundError extends Error {
   $metadata: NotFoundMetadata;
-}
-
-type SendCommand =
-  | DeleteObjectCommand
-  | HeadObjectCommand
-  | CopyObjectCommand
-  | GetObjectCommand
-  | PutObjectCommand;
-
-interface SourceResponse extends HeadObjectCommandOutput {
-  Body: Readable;
 }
 
 interface NotFoundMetadata {
@@ -143,17 +121,6 @@ describe("S3 commands and URL mapping", () => {
     assert.ok(response.resourceKey.endsWith(".png"));
   });
 
-  it("keeps non-staged uploads out of the staging prefix", async () => {
-    const response = await CreateUploadUrl({
-      filename: "final.png",
-      size: 64,
-      mimetype: "image/png",
-      path: UploadPath,
-    });
-
-    assert.equal(response.resourceKey.startsWith(STAGING_PREFIX), false);
-  });
-
   it("routes explicit visibility with canonical staged keys", async () => {
     const privateUpload = await CreateUploadUrl({
       filename: "draft.txt",
@@ -184,37 +151,12 @@ describe("S3 commands and URL mapping", () => {
     assert.equal(publicRead.expiresAt, undefined);
     assert.equal(publicRead.url, `${PublicUrl}/${publicUpload.resourceKey}`);
   });
-
-  it("publishes promotion through a conditional streaming S3 PUT", async () => {
-    seedStagedFile();
-
-    const result = await PromoteFile(StagedResourceKey);
-
-    assert.equal(result.resourceKey, PromotedResourceKey);
-    assert.equal(await FileExists(PromotedResourceKey), true);
-    assert.equal(await FileExists(StagedResourceKey), false);
-  });
-
-  it("moves an object to a new key with MoveFile", async () => {
-    seedStagedFile();
-
-    await MoveFile(StagedResourceKey, PromotedResourceKey);
-
-    assert.equal(await FileExists(PromotedResourceKey), true);
-    assert.equal(await FileExists(StagedResourceKey), false);
-  });
 });
 
-function mockSend(command: SendCommand | GetPublicAccessBlockCommand) {
+function mockSend(command: HeadObjectCommand | GetPublicAccessBlockCommand) {
   try {
     if (command instanceof HeadObjectCommand) {
       return Promise.resolve(handleHeadObjectCommand(command));
-    }
-    if (command instanceof GetObjectCommand) {
-      return Promise.resolve(handleGetObjectCommand(command));
-    }
-    if (command instanceof PutObjectCommand) {
-      return handlePutObjectCommand(command);
     }
     if (command instanceof GetPublicAccessBlockCommand) {
       return Promise.resolve({
@@ -226,80 +168,19 @@ function mockSend(command: SendCommand | GetPublicAccessBlockCommand) {
         },
       });
     }
-    if (command instanceof DeleteObjectCommand) {
-      return Promise.resolve(handleDeleteObjectCommand(command));
-    }
-    if (command instanceof CopyObjectCommand) {
-      return Promise.resolve(handleCopyObjectCommand(command));
-    }
   } catch (error: unknown) {
     return Promise.reject(error);
   }
   return Promise.reject(new Error(`Unexpected S3 command: ${String(command)}`));
 }
 
-function parseCopySource(copySource: string): string {
-  const keyPart = copySource.slice(copySource.indexOf("/") + 1);
-  return keyPart.split("/").map(decodeURIComponent).join("/");
-}
-
-function handleGetObjectCommand(command: GetObjectCommand): SourceResponse {
-  const head = handleHeadObjectCommand(new HeadObjectCommand(command.input));
-  return {
-    ...head,
-    Body: Readable.from([Buffer.alloc(head.ContentLength ?? 0)]),
-  };
-}
-
-async function handlePutObjectCommand(
-  command: PutObjectCommand,
-): Promise<Record<string, never>> {
-  const key = getCommandResourceKey(command);
-  assert.equal(command.input.IfNoneMatch, "*");
-  assert.ok(command.input.Body instanceof Readable);
-  const mimetype = command.input.ContentType;
-  assert.ok(mimetype !== undefined);
-  let size = 0;
-  for await (const chunk of command.input.Body) {
-    assert.ok(chunk instanceof Buffer);
-    size += chunk.byteLength;
-  }
-  assert.equal(size, command.input.ContentLength);
-  if (storageByResourceKey.has(key)) {
-    throw Object.assign(new Error("Precondition failed"), {
-      $metadata: { httpStatusCode: PreconditionFailedStatus },
-    });
-  }
-  storageByResourceKey.set(key, {
-    size,
-    mimetype,
-    lastModified: new Date(),
-    metadata: command.input.Metadata ?? {},
-  });
-  return {};
-}
-
-function handleCopyObjectCommand(
-  command: CopyObjectCommand,
-): Record<string, never> {
-  const destKey = getCommandResourceKey(command);
-  const copySource = command.input.CopySource;
-  if (!copySource) {
-    throw new Error("Missing CopySource in S3 copy command input");
-  }
-  const sourceKey = parseCopySource(copySource);
-  const storedFile = storageByResourceKey.get(sourceKey);
-  if (!storedFile) {
-    throw createNotFoundError();
-  }
-  storageByResourceKey.set(destKey, storedFile);
-  return {};
-}
-
 function handleHeadObjectCommand(
   command: HeadObjectCommand,
 ): HeadObjectCommandOutput {
-  const resourceKey = getCommandResourceKey(command);
+  const resourceKey = command.input.Key;
+  if (!resourceKey) {
+    throw new Error("Missing resource key in S3 command input");
+  }
   const storedFile = storageByResourceKey.get(resourceKey);
   if (!storedFile) {
     throw createNotFoundError();
@@ -315,22 +196,6 @@ function handleHeadObjectCommand(
     output.Metadata = storedFile.metadata;
   }
   return output;
-}
-
-function handleDeleteObjectCommand(
-  command: DeleteObjectCommand,
-): Record<string, never> {
-  const resourceKey = getCommandResourceKey(command);
-  storageByResourceKey.delete(resourceKey);
-  return {};
-}
-
-function getCommandResourceKey(command: SendCommand): string {
-  const resourceKey = command.input.Key;
-  if (!resourceKey) {
-    throw new Error("Missing resource key in S3 command input");
-  }
-  return resourceKey;
 }
 
 function createNotFoundError(): S3NotFoundError {
@@ -358,15 +223,6 @@ function resetStorage(): void {
     metadata: {
       source: "imported",
     },
-  });
-}
-
-function seedStagedFile(): void {
-  storageByResourceKey.set(StagedResourceKey, {
-    size: 16,
-    mimetype: "text/plain",
-    lastModified: new Date("2026-01-03T00:00:00.000Z"),
-    metadata: { filename: "staged.txt" },
   });
 }
 

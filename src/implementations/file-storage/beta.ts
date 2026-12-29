@@ -6,7 +6,6 @@ import {
   CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
-  HeadObjectCommand,
   type HeadObjectCommandOutput,
   PutObjectCommand,
   type S3Client,
@@ -21,7 +20,6 @@ import {
   type PresignedUploadResponse,
   type PromoteFileResponse,
   type ReadFileResponse,
-  STAGING_PREFIX,
   stripStagingPrefix,
   toStagedKey,
   type UploadConstraints,
@@ -41,7 +39,7 @@ import {
   assertDefaultPrivateBucket,
   assertPrivateBucket,
 } from "./private-bucket";
-import { promote, uploadMetadata } from "./promotion";
+import { headObject, promote, uploadMetadata } from "./promotion";
 import { getS3Client, getStorageConfig, type StorageConfig } from "../../index";
 
 const DefaultMimetype = "application/octet-stream";
@@ -90,24 +88,18 @@ function generateResourceKey(
   return request.staging ? toStagedKey(baseKey) : baseKey;
 }
 
-function keyWithoutStaging(resourceKey: string): string {
-  return isStagedKey(resourceKey)
-    ? resourceKey.slice(STAGING_PREFIX.length)
-    : resourceKey;
-}
-
 function visibilityForKey(
   resourceKey: string,
   config: StorageConfig,
 ): Visibility {
-  const key = keyWithoutStaging(resourceKey);
+  const key = stripStagingPrefix(resourceKey);
   if (key.startsWith(PrivateKeyPrefix)) return "private";
   if (key.startsWith(PublicKeyPrefix)) return "public";
   return config.defaultVisibility;
 }
 
 function locateBucket(resourceKey: string, config: StorageConfig): string {
-  if (!keyWithoutStaging(resourceKey).startsWith(PrivateKeyPrefix))
+  if (!stripStagingPrefix(resourceKey).startsWith(PrivateKeyPrefix))
     return config.bucket;
   if (!config.attachmentPrivateBucket)
     throw new Error(
@@ -122,7 +114,7 @@ async function bucketForKey(
   client: S3Client,
 ): Promise<string> {
   const bucket = locateBucket(resourceKey, config);
-  if (keyWithoutStaging(resourceKey).startsWith(PrivateKeyPrefix)) {
+  if (stripStagingPrefix(resourceKey).startsWith(PrivateKeyPrefix)) {
     const verify =
       config.defaultVisibility === "private"
         ? assertDefaultPrivateBucket
@@ -149,14 +141,8 @@ async function bucketForUpload(
 }
 
 function normalizePathPrefix(path?: string): string {
-  if (!path) {
-    return "";
-  }
-  const normalizedPath = path.replace(PathTrimRegex, "");
-  if (!normalizedPath) {
-    return "";
-  }
-  return `${normalizedPath}/`;
+  const normalizedPath = path?.replace(PathTrimRegex, "");
+  return normalizedPath ? `${normalizedPath}/` : "";
 }
 
 function validateUploadRequest(
@@ -247,18 +233,6 @@ function buildPublicReadUrl(
   const publicUrl = config.publicUrl;
   if (!publicUrl) return undefined;
   return `${publicUrl.replace(/\/$/, "")}/${encodeKey(resourceKey)}`;
-}
-
-function isErrorLike(error: unknown): error is object {
-  if (typeof error !== "object" || !error) {
-    return false;
-  }
-  const hasName = "name" in error && typeof error.name === "string";
-  const hasMetadata =
-    "$metadata" in error &&
-    typeof error.$metadata === "object" &&
-    error.$metadata !== null;
-  return hasName || hasMetadata;
 }
 
 function mapHeadObjectToFileMetadata(
@@ -367,7 +341,7 @@ export namespace internal {
         }),
       );
     } catch (error: unknown) {
-      if (!isErrorLike(error) || !hasStatusCode(error, 412)) throw error;
+      if (!hasStatusCode(error, 412)) throw error;
       const isRetryAnswer =
         error instanceof S3ServiceException &&
         (error.$metadata.attempts ?? 1) > 1;
@@ -425,8 +399,7 @@ export namespace internal {
         mimetype: response.ContentType ?? DefaultMimetype,
       };
     } catch (error: unknown) {
-      if (isErrorLike(error) && isNotFoundError(error))
-        throw new FileNotFoundError(resourceKey);
+      if (isNotFoundError(error)) throw new FileNotFoundError(resourceKey);
       throw error;
     }
   };
@@ -454,21 +427,7 @@ export namespace internal {
     const client = getS3Client(storage);
     const config = getStorageConfig(storage);
     const bucket = await bucketForKey(resourceKey, config, client);
-
-    try {
-      const command = new HeadObjectCommand({
-        Bucket: bucket,
-        Key: resourceKey,
-      });
-
-      await client.send(command);
-      return true;
-    } catch (error: unknown) {
-      if (isErrorLike(error) && isNotFoundError(error)) {
-        return false;
-      }
-      throw error;
-    }
+    return (await headObject(client, bucket, resourceKey)) !== undefined;
   };
 
   export const getFileMetadata = async (
@@ -478,21 +437,11 @@ export namespace internal {
     const client = getS3Client(storage);
     const config = getStorageConfig(storage);
     const bucket = await bucketForKey(resourceKey, config, client);
-
-    try {
-      const command = new HeadObjectCommand({
-        Bucket: bucket,
-        Key: resourceKey,
-      });
-
-      const response = await client.send(command);
-      return mapHeadObjectToFileMetadata(response, resourceKey);
-    } catch (error: unknown) {
-      if (isErrorLike(error) && isNotFoundError(error)) {
-        throw new FileNotFoundError(resourceKey);
-      }
-      throw error;
+    const response = await headObject(client, bucket, resourceKey);
+    if (!response) {
+      throw new FileNotFoundError(resourceKey);
     }
+    return mapHeadObjectToFileMetadata(response, resourceKey);
   };
 
   export const moveFile = async (
@@ -521,7 +470,7 @@ export namespace internal {
         }),
       );
     } catch (error: unknown) {
-      if (isErrorLike(error) && isNotFoundError(error)) {
+      if (isNotFoundError(error)) {
         return;
       }
       throw error;

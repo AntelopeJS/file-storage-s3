@@ -7,15 +7,15 @@ function isPropertyHolder(value: unknown): value is object {
   );
 }
 
-interface NamedError<Name extends string> {
+export interface NamedError<Name extends string> {
   name: Name;
 }
 
-interface StatusCodeError<StatusCode extends number> {
+export interface StatusCodeError<StatusCode extends number> {
   $metadata: { httpStatusCode: StatusCode };
 }
 
-function hasName<Name extends string>(
+export function hasName<Name extends string>(
   error: unknown,
   name: Name,
 ): error is NamedError<Name> {

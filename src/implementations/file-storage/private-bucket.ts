@@ -7,6 +7,13 @@ import {
 } from "@aws-sdk/client-s3";
 import { Logging } from "@antelopejs/interface-core/logging";
 
+import {
+  hasName,
+  hasStatusCode,
+  type NamedError,
+  type StatusCodeError,
+} from "./errors";
+
 const NotImplementedStatusCode = 501;
 const NotImplementedErrorName = "NotImplemented";
 const NoBucketPolicyErrorName = "NoSuchBucketPolicy";
@@ -31,40 +38,6 @@ interface RequestOptions {
   abortSignal: AbortSignal;
 }
 
-function isPropertyHolder(value: unknown): value is object {
-  return (
-    (typeof value === "object" && value !== null) || typeof value === "function"
-  );
-}
-
-interface NamedError<Name extends string> {
-  name: Name;
-}
-
-interface StatusCodeError<StatusCode extends number> {
-  $metadata: { httpStatusCode: StatusCode };
-}
-
-function hasName<Name extends string>(
-  error: unknown,
-  name: Name,
-): error is NamedError<Name> {
-  return isPropertyHolder(error) && "name" in error && error.name === name;
-}
-
-function hasStatusCode<StatusCode extends number>(
-  error: unknown,
-  statusCode: StatusCode,
-): error is StatusCodeError<StatusCode> {
-  if (!isPropertyHolder(error) || !("$metadata" in error)) return false;
-  const metadata = error.$metadata;
-  return (
-    isPropertyHolder(metadata) &&
-    "httpStatusCode" in metadata &&
-    metadata.httpStatusCode === statusCode
-  );
-}
-
 type NotImplementedError =
   | NamedError<typeof NotImplementedErrorName>
   | StatusCodeError<typeof NotImplementedStatusCode>;
@@ -74,10 +47,6 @@ function isNotImplementedError(error: unknown): error is NotImplementedError {
     hasName(error, NotImplementedErrorName) ||
     hasStatusCode(error, NotImplementedStatusCode)
   );
-}
-
-function isErrorLike(error: unknown): error is object {
-  return typeof error === "object" && error !== null;
 }
 
 function isPolicyStatusUnavailable(
@@ -130,7 +99,7 @@ async function hasPublicAclGrant(
     );
     return (response.Grants ?? []).some(isPublicGrant);
   } catch (error: unknown) {
-    if (isErrorLike(error) && isNotImplementedError(error)) return false;
+    if (isNotImplementedError(error)) return false;
     throw error;
   }
 }
@@ -147,30 +116,19 @@ async function isBucketReportedPublic(
     );
     return response.PolicyStatus?.IsPublic === true;
   } catch (error: unknown) {
-    if (isErrorLike(error) && isPolicyStatusUnavailable(error)) return false;
+    if (isPolicyStatusUnavailable(error)) return false;
     throw error;
   }
-}
-
-async function verifyPolicyStatus(
-  client: S3Client,
-  bucket: string,
-): Promise<void> {
-  if (await isBucketReportedPublic(client, bucket))
-    throw new Error(`Bucket '${bucket}' is reported public by its policy`);
-}
-
-async function verifyAcl(client: S3Client, bucket: string): Promise<void> {
-  if (await hasPublicAclGrant(client, bucket))
-    throw new Error(`Bucket '${bucket}' grants public access through its ACL`);
 }
 
 async function verifyAssumedPrivacy(
   client: S3Client,
   bucket: string,
 ): Promise<void> {
-  await verifyAcl(client, bucket);
-  await verifyPolicyStatus(client, bucket);
+  if (await hasPublicAclGrant(client, bucket))
+    throw new Error(`Bucket '${bucket}' grants public access through its ACL`);
+  if (await isBucketReportedPublic(client, bucket))
+    throw new Error(`Bucket '${bucket}' is reported public by its policy`);
 }
 
 /**
