@@ -51,24 +51,27 @@ function origin(target: PromotionTarget): string {
   return createHash("sha256").update(identity).digest("hex");
 }
 
-async function destination(
-  target: PromotionTarget,
+export async function headObject(
+  client: S3Client,
+  bucket: string,
+  key: string,
 ): Promise<HeadObjectCommandOutput | undefined> {
   try {
-    return await target.client.send(
-      new HeadObjectCommand({
-        Bucket: target.bucket,
-        Key: target.destinationKey,
-      }),
+    return await client.send(
+      new HeadObjectCommand({ Bucket: bucket, Key: key }),
     );
-  } catch (error) {
+  } catch (error: unknown) {
     if (isNotFoundError(error)) return undefined;
     throw error;
   }
 }
 
 async function verifyDestination(target: PromotionTarget): Promise<boolean> {
-  const response = await destination(target);
+  const response = await headObject(
+    target.client,
+    target.bucket,
+    target.destinationKey,
+  );
   if (!response) return false;
   if (
     !response.ETag ||
@@ -89,7 +92,7 @@ function publicationInput(
   if (source.ContentLength === undefined || source.ContentLength < 0) {
     throw new Error("Promotion requires the source content length");
   }
-  const input: PutObjectCommandInput = {
+  return {
     Bucket: target.bucket,
     Key: target.destinationKey,
     Body: body,
@@ -99,18 +102,13 @@ function publicationInput(
       ...userMetadata(source.Metadata),
       [OriginHeader]: origin(target),
     },
+    ContentType: source.ContentType,
+    ContentDisposition: source.ContentDisposition,
+    ContentEncoding: source.ContentEncoding,
+    ContentLanguage: source.ContentLanguage,
+    CacheControl: source.CacheControl,
+    Expires: source.Expires,
   };
-  if (source.ContentType !== undefined) input.ContentType = source.ContentType;
-  if (source.ContentDisposition !== undefined)
-    input.ContentDisposition = source.ContentDisposition;
-  if (source.ContentEncoding !== undefined)
-    input.ContentEncoding = source.ContentEncoding;
-  if (source.ContentLanguage !== undefined)
-    input.ContentLanguage = source.ContentLanguage;
-  if (source.CacheControl !== undefined)
-    input.CacheControl = source.CacheControl;
-  if (source.Expires !== undefined) input.Expires = source.Expires;
-  return input;
 }
 
 async function streamPromotion(target: PromotionTarget): Promise<void> {

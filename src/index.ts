@@ -69,30 +69,18 @@ function createS3Client(config: StorageConfig): S3Client {
   });
 }
 
-function ensureModuleConfig(): ParsedConfig {
+export function getStorageConfig(storage?: string): StorageConfig {
   if (!moduleConfig) {
     throw new Error("Module config is not initialized");
   }
-  return moduleConfig;
-}
-
-function getNamedStorageConfig(
-  config: ParsedConfig,
-  storage: string,
-): StorageConfig {
-  const namedStorage = config.storages.get(storage);
+  if (!storage) {
+    return moduleConfig.default;
+  }
+  const namedStorage = moduleConfig.storages.get(storage);
   if (namedStorage === undefined) {
     throw new Error(`Storage '${storage}' not found in configuration`);
   }
   return namedStorage;
-}
-
-export function getStorageConfig(storage?: string): StorageConfig {
-  const config = ensureModuleConfig();
-  if (!storage) {
-    return config.default;
-  }
-  return getNamedStorageConfig(config, storage);
 }
 
 export function getS3Client(storage?: string): S3Client {

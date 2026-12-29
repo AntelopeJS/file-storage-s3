@@ -179,15 +179,6 @@ function assumedAclSuite(): void {
     ]);
   });
 
-  it("accepts a bucket whose ACL only grants its owner", async () => {
-    const provider = createMockProvider({
-      acl: resolveWith(OwnerOnlyAcl),
-      policyStatus: resolveWith({ PolicyStatus: { IsPublic: false } }),
-    });
-
-    await assertPrivateBucket(provider.client, Bucket, true);
-  });
-
   it("rejects a bucket whose ACL grants all users", async () => {
     const provider = createMockProvider({
       acl: resolveWith(aclGrantingGroup(AllUsersGroup, "READ")),

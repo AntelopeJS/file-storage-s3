@@ -7,6 +7,8 @@ import {
   type S3Client,
 } from "@aws-sdk/client-s3";
 
+import { hasName } from "./implementations/file-storage/errors";
+
 const StagingLifecycleRuleId = "antelopejs-staging-expiration";
 const NoLifecycleConfigErrorName = "NoSuchLifecycleConfiguration";
 const EnabledStatus = "Enabled";
@@ -15,19 +17,6 @@ type ExistingConfiguration = Pick<
   GetBucketLifecycleConfigurationCommandOutput,
   "Rules" | "TransitionDefaultMinimumObjectSize"
 >;
-
-interface NoLifecycleConfigError {
-  name: typeof NoLifecycleConfigErrorName;
-}
-
-function isNoLifecycleConfigError(
-  error: unknown,
-): error is NoLifecycleConfigError {
-  if (typeof error !== "object" || !error) {
-    return false;
-  }
-  return "name" in error && error.name === NoLifecycleConfigErrorName;
-}
 
 async function getExistingConfiguration(
   client: S3Client,
@@ -38,7 +27,7 @@ async function getExistingConfiguration(
       new GetBucketLifecycleConfigurationCommand({ Bucket: bucket }),
     );
   } catch (error: unknown) {
-    if (isNoLifecycleConfigError(error)) {
+    if (hasName(error, NoLifecycleConfigErrorName)) {
       return {};
     }
     throw error;
